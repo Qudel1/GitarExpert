@@ -82,6 +82,7 @@ PITANJA_M4 = {
         "min_izbora": lambda o: 1 if o["P41"] == JEDNA_ZICA else 2,
         "max_izbora": lambda o: 1 if o["P41"] == JEDNA_ZICA else None,
         "sledece": lambda a, o: "P42" if len(a) == 1 else "P43",
+        "ciljevi": "P42,P43",
     },
     "P42": {
         "tip": "radio",

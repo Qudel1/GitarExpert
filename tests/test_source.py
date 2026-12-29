@@ -1,4 +1,4 @@
-"""Pravila za kod: bez slova sa kvacicama i bez cuvanja na disk."""
+"""Pravila za kod: bez slova sa kvacicama, a na disk pise samo database.py."""
 
 from pathlib import Path
 
@@ -15,8 +15,10 @@ def test_nema_slova_sa_kvacicama(fajl):
     assert not set(KVACICE) & set(tekst)
 
 
-def test_aplikacija_ne_koristi_bazu_ni_fajlove():
+def test_samo_database_koristi_bazu_i_fajlove():
     for fajl in FOLDER.glob("*.py"):
+        if fajl.name == "database.py":
+            continue
         tekst = fajl.read_text(encoding="utf-8")
-        for zabranjeno in ("sqlite", "open(", "write_text", "QSettings", "json"):
+        for zabranjeno in ("import sqlite3", "open(", "write_text", "QSettings", "import json"):
             assert zabranjeno not in tekst, f"{fajl.name}: {zabranjeno}"

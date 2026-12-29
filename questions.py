@@ -1,23 +1,26 @@
 """
-Zajednicka pitanja (P0 i P99) i spisak svih modula.
+Zajednicka pitanja (P0, P99 i P101) i spisak svih modula.
 
 Pitanja modula su u fajlovima questions_m1.py ... questions_m6.py. Svako
 pitanje je recnik (dict) sa poljima:
-    tip       - radio, checkbox, combo, combo_grupa, slider, slider_grupa,
-                text ili auto (pitanje na koje sistem sam odgovara)
+    tip       - radio, checkbox, combo, combo_grupa, rang, slider,
+                slider_grupa, text ili auto (sistem sam odgovara)
     tekst     - tekst pitanja
     zasto     - objasnjenje "Zasto pitamo?" (WHY)
-    opcije    - ponudeni odgovori (radio, checkbox, combo)
+    opcije    - ponudeni odgovori (radio, checkbox, combo) ili stavke koje se
+                poredaju prevlacenjem (rang)
     stavke    - delovi grupe (combo_grupa, slider_grupa)
     min / max - granice klizaca, jedinica je opcioni natpis uz vrednost
     sledece   - oznaka sledeceg pitanja (ili KRAJ), ili funkcija (a, o) koja
                 je racuna: a je dati odgovor, o su svi vazeci odgovori
 
 Neobavezna polja: podrazumevano, obavezno, provera, predlozi, dopuna,
-min_izbora, max_izbora, iskljucive (opcije koje iskljucuju sve ostale) i
-preskok (funkcija (o) koja vraca cilj dugmeta Preskoci ili None).
+min_izbora, max_izbora, iskljucive (opcije koje iskljucuju sve ostale),
+preskok (funkcija (o) koja vraca cilj dugmeta Preskoci ili None) i ciljevi
+(moguca sledeca pitanja, kada zavise i od ranijih odgovora; upisuju se u bazu).
 """
 
+from common import DA_NE
 from questions_m1 import M1
 from questions_m2 import M2
 from questions_m3 import M3
@@ -47,4 +50,12 @@ P99 = {
     "zasto": "Mozete da predete na drugi modul ili da isti modul ponovite "
              "od pocetka. Ponavljanje brise stare odgovore tog modula.",
     "opcije": [DRUGI_MODUL, ISTI_MODUL, ZAVRSI],
+}
+
+P101 = {
+    "tip": "radio",
+    "tekst": "Zelite li da sacuvamo rezultat?",
+    "zasto": "Odgovori i izlaz svih modula koje ste sada prosli upisuju se u "
+             "bazu na ovom racunaru.",
+    "opcije": DA_NE,
 }

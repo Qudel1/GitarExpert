@@ -5,6 +5,7 @@ Oblik odgovora po tipu pitanja:
     radio, combo  - tekst izabrane opcije (None ako nista nije izabrano)
     checkbox      - lista oznacenih opcija
     combo_grupa   - lista vrednosti, po jedna za svaku padajucu listu
+    rang          - lista svih stavki, od najvaznije ka najmanje vaznoj
     slider        - ceo broj
     slider_grupa  - recnik {naziv: ceo broj}
     text          - tekst
@@ -42,6 +43,8 @@ def uskladi(pitanje, odgovor):
             return None
         return [a if a in opcije else None
                 for a, (_, opcije) in zip(odgovor, stavke)]
+    if tip == "rang":
+        return odgovor if sorted(odgovor) == sorted(pitanje["opcije"]) else None
     if tip == "slider":
         return odgovor if pitanje["min"] <= odgovor <= pitanje["max"] else None
     return odgovor
@@ -65,6 +68,8 @@ def pocetna_vrednost(pitanje, zapamceno):
         return []
     if tip == "combo_grupa":
         return [None] * len(pitanje["stavke"])
+    if tip == "rang":
+        return list(pitanje["opcije"])
     if tip == "slider":
         return sredina(pitanje)
     if tip == "text":
@@ -90,6 +95,9 @@ def proveri(pitanje, odgovor):
     elif tip == "combo_grupa":
         if None in odgovor:
             return "Izaberite vrednost u svakoj listi."
+    elif tip == "rang":
+        if sorted(odgovor) != sorted(pitanje["opcije"]):
+            return "Svaka stavka mora da bude na listi tacno jednom."
     elif tip == "slider":
         if not pitanje["min"] <= odgovor <= pitanje["max"]:
             return f"Vrednost mora biti od {pitanje['min']} do {pitanje['max']}."

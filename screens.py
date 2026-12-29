@@ -1,4 +1,4 @@
-"""Izgled aplikacije: stil, pocetni ekran i ekran za pitanja."""
+"""Izgled aplikacije: stil, pocetni ekran, ekran za pitanja i ekran sa izlazom."""
 
 import os
 
@@ -10,6 +10,7 @@ from PyQt6.QtWidgets import (
 )
 
 from controls import napravi_unos
+from output_view import SadrzajIzlaza
 
 FOLDER = os.path.dirname(os.path.abspath(__file__))
 LOGO = os.path.join(FOLDER, "assets", "logo.jpg")
@@ -40,6 +41,26 @@ QPushButton#link { border: none; color: #1558b0; padding: 2px 0;
                    font-size: 13px; text-align: left; }
 QRadioButton, QCheckBox { font-size: 17px; padding: 5px 0; color: #1a1a1a; }
 QComboBox, QLineEdit { font-size: 16px; padding: 6px; }
+QListWidget#rang { font-size: 16px; border: 1px solid #999;
+                   border-radius: 6px; background: white; }
+QListWidget#rang::item { padding: 10px 12px; color: #1a1a1a;
+                         border-bottom: 1px solid #e2e2e2; }
+QListWidget#rang::item:hover { background: #ececec; }
+QListWidget#rang::item:selected { background: #1a1a1a; color: white; }
+QLabel#izlaz_naslov { font-size: 24px; font-weight: bold; }
+QLabel#izlaz_podnaslov { font-size: 18px; font-weight: bold;
+                         padding-top: 12px; }
+QLabel#izlaz_pasus { font-size: 15px; }
+QLabel#izlaz_napomena { font-size: 14px; background: #fff4d6;
+                        border-radius: 6px; padding: 8px; }
+QLabel#izlaz_kako { font-size: 13px; color: #444; background: #f1f1f1;
+                    border-radius: 6px; padding: 8px; }
+QLabel#izlaz_tab { font-family: Consolas, "Courier New", monospace;
+                   font-size: 14px; background: #f7f7f7; padding: 10px; }
+QLabel#celija_zaglavlja { font-size: 13px; font-weight: bold; color: #555;
+                          padding: 4px 8px; }
+QLabel#celija { font-size: 15px; padding: 4px 8px;
+                border-top: 1px solid #ddd; }
 QProgressBar { border: 1px solid #999; border-radius: 4px; height: 10px;
                text-align: center; }
 QProgressBar::chunk { background: #1a1a1a; }
@@ -136,6 +157,10 @@ class DobrodoslicaEkran(Ekran):
         )
         podnozje.setAlignment(Qt.AlignmentFlag.AlignCenter)
 
+        self.obavestenje = natpis("poruka")
+        self.obavestenje.setAlignment(Qt.AlignmentFlag.AlignCenter)
+
+        kolona.addWidget(self.obavestenje)
         kolona.addWidget(LogoLabel(LOGO), 3)
         kolona.addStretch(1)
         kolona.addWidget(naslov)
@@ -144,6 +169,11 @@ class DobrodoslicaEkran(Ekran):
         kolona.addWidget(self.dugme, 0, Qt.AlignmentFlag.AlignCenter)
         kolona.addStretch(2)
         kolona.addWidget(podnozje)
+        self.prikazi("")
+
+    def prikazi(self, obavestenje):
+        self.obavestenje.setText(obavestenje)
+        self.obavestenje.setVisible(bool(obavestenje))
 
 
 class PitanjaEkran(Ekran):
@@ -231,3 +261,49 @@ class PitanjaEkran(Ekran):
 
     def odgovor(self):
         return self.unos.odgovor()
+
+
+class IzlazEkran(Ekran):
+    """Rezultat zavrsenog modula. Dugme Dalje vodi na P99."""
+
+    def __init__(self, na_dalje, na_nazad, na_restart):
+        kolona = QVBoxLayout()
+        super().__init__(kolona)
+
+        self.modul = natpis("modul")
+        self.restart = QPushButton("Restartuj sve")
+        self.restart.setObjectName("malo")
+        self.restart.clicked.connect(na_restart)
+        zaglavlje = QHBoxLayout()
+        zaglavlje.addWidget(self.modul, 1)
+        zaglavlje.addWidget(self.restart)
+
+        self.naslov = natpis("izlaz_naslov", prelom=True)
+        self.naslov.setTextFormat(Qt.TextFormat.PlainText)
+        self.oblast = QScrollArea()
+        self.oblast.setWidgetResizable(True)
+        self.oblast.setFrameShape(QFrame.Shape.NoFrame)
+
+        self.nazad = QPushButton("Nazad")
+        self.nazad.clicked.connect(na_nazad)
+        self.dalje = QPushButton("Dalje")
+        self.dalje.setObjectName("glavno")
+        self.dalje.clicked.connect(na_dalje)
+        dugmad = QHBoxLayout()
+        dugmad.addWidget(self.nazad)
+        dugmad.addStretch(1)
+        dugmad.addWidget(self.dalje)
+
+        kolona.addLayout(zaglavlje)
+        kolona.addSpacing(8)
+        kolona.addWidget(self.naslov)
+        kolona.addWidget(self.oblast, 1)
+        kolona.addSpacing(6)
+        kolona.addLayout(dugmad)
+
+    def prikazi(self, stanje):
+        self.modul.setText(f"{stanje['naslov']}   \u00b7   rezultat")
+        self.naslov.setText(stanje["izlaz"]["naslov"])
+        self.sadrzaj = SadrzajIzlaza(stanje["izlaz"]["blokovi"])
+        self.oblast.setWidget(self.sadrzaj)  # stari sadrzaj se pri tom brise
+        self.oblast.verticalScrollBar().setValue(0)

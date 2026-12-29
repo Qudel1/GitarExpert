@@ -50,6 +50,7 @@ PITANJA_M2 = {
         "sledece": lambda a, o: {
             NA_VRATU: "P21", IZBOR_TONOVA: "P25", PO_NAZIVU: "P27",
         }[o["P20"]],
+        "ciljevi": "P21,P25,P27",
     },
     "P21": {
         "tip": "combo_grupa",
@@ -60,6 +61,7 @@ PITANJA_M2 = {
         "podrazumevano": [UTISANA] * 6,
         "provera": provera_pragova,
         "sledece": posle_unosa_pragova,
+        "ciljevi": "P22,KRAJ",
     },
     "P22": {
         # Dokumentacija: automatsko pitanje, bas se racuna iz unetih pragova.
@@ -134,6 +136,7 @@ PITANJA_M2 = {
         "opcije": preostali_polozaji,
         # Kada su svi polozaji izabrani, nema vise sta da se ponudi u P29.
         "sledece": lambda a, o: "P29" if preostali_polozaji(o) else "P28",
+        "ciljevi": "P29,P28",
     },
     "P29": {
         "tip": "radio",

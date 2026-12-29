@@ -3,6 +3,7 @@
 from common import DA, DA_NE, KRAJ, ZANROVI, bez_kvacica
 from music import AKORDI, UTISANA, zice_za_unos
 from questions_m1 import nivo
+from seed_music import NASLOVI
 from validation import provera_pragova, provera_progresije
 
 PRONADI = "Da pronadem tabulaturu (pesma, riff, vezba)"
@@ -13,25 +14,9 @@ PO_NAZIVU = "Po nazivu ili izvodacu"
 PO_AKORDIMA = "Prema akordima koje znam"
 PO_ZANRU = "Prema zanru i tezini"
 
-# Mali spisak naslova u memoriji, potreban da bi P62 imao pogodak ili promasaj.
-# Kao i u dokumentaciji: narodne pesme, dela u javnom domenu i vezbe.
-NASLOVI = [
-    "Amazing Grace - John Newton",
-    "Auld Lang Syne - narodna",
-    "Greensleeves - narodna",
-    "House of the Rising Sun - narodna",
-    "Minuet in G - Christian Petzold",
-    "Oda radosti - Ludwig van Beethoven",
-    "Romanza - narodna",
-    "Scarborough Fair - narodna",
-    "When the Saints Go Marching In - narodna",
-    "Blues riff u E - vezba",
-    "Prebiranje Em C G D - vezba",
-    "Prelazi Am F C G - vezba",
-]
-
 
 def pronadi_naslove(trazeno):
+    """Naslovi iz biblioteke tabulatura koji sadrze uneti tekst."""
     trazeno = bez_kvacica(trazeno.strip())
     return [naslov for naslov in NASLOVI if trazeno in bez_kvacica(naslov)]
 
@@ -69,6 +54,7 @@ PITANJA_M6 = {
         "obavezno": True,
         "predlozi": NASLOVI,
         "sledece": lambda a, o: "P62a" if pronadi_naslove(a) else "P64",
+        "ciljevi": "P62a,P64",
     },
     "P62a": {
         "tip": "radio",

@@ -119,5 +119,6 @@ def test_provera_unosa():
 
     prodji(tok, [("P4", ["Vedro"]), ("P4a", 1)] + TONALITET + [("P6", "Da")]
            + SAKA + KRATKA + [("P8", ["add9"])])
-    assert "samo jednom" in tok.dalje([PRIORITETI[0]] * 4)
+    assert "tacno jednom" in tok.dalje([PRIORITETI[0]] * 4)
+    assert "tacno jednom" in tok.dalje(PRIORITETI[:3])
     assert tok.dalje(PRIORITETI[::-1]) == ""

@@ -26,7 +26,7 @@ def test_sve_grane_kao_u_dokumentaciji():
 
 
 @pytest.mark.parametrize("pocetak", [
-    PO_NAZIVU + [("P62", "GREENSLEEVES"), ("P62a", "Greensleeves - narodna")] + FILTERI,
+    PO_NAZIVU + [("P62", "VALCER"), ("P62a", "Valcer u G duru")] + FILTERI,
     PO_NAZIVU + [("P62", "nema takve pesme")] + FILTERI,
     [TRAZENJE, ("P61", "Prema akordima koje znam"), ("P63", ["Em", "C"])] + FILTERI,
     [TRAZENJE, ("P61", "Prema zanru i tezini")] + FILTERI,
@@ -44,9 +44,9 @@ def test_sve_putanje(pocetak, transpozicija):
 
 
 def test_preskakanje_filtera_samo_posle_izabranog_naslova():
-    tok = prodji(udji_u_modul("M6"), PO_NAZIVU + [("P62", "narodna")])
+    tok = prodji(udji_u_modul("M6"), PO_NAZIVU + [("P62", "prelaz")])
     assert len(tok.trenutno()["opcije"]) > 1
-    prodji(tok, [("P62a", "Romanza - narodna")])
+    prodji(tok, [("P62a", "Prelaz G - C")])
     assert tok.trenutno()["moze_preskok"]
     tok.preskoci()
     assert tok.trenutno()["id"] == "P67"

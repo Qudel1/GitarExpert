@@ -15,8 +15,8 @@ TEKSTOVI = {
     "P30": ["Am F C G", "Em"],
     "P40a": ["", "zica mi zuji"],
     "P45b": ["0", "2", "14"],
-    "P53": ["Greensleeves", "prva, druga, treca"],
-    "P62": ["greensleeves", "nema takve pesme"],
+    "P53": ["Valcer u G duru", "prva, balada, treca"],
+    "P62": ["valcer", "nema takve pesme"],
     "P65": ["Em C G D", "C"],
 }
 
@@ -74,6 +74,8 @@ def _predlozi(pitanje, rng):
             vrednosti[mesto] = rng.choice(pitanje["stavke"][mesto][1])
             return vrednosti
         return [rng.choice(opcije) for _, opcije in pitanje["stavke"]]
+    if tip == "rang":
+        return rng.sample(pitanje["opcije"], len(pitanje["opcije"]))
     if tip == "slider":
         return rng.choice([
             pitanje["min"], pitanje["max"],

@@ -2,59 +2,85 @@
 GitarExpert - ekspertni sistem za akorde za gitaru.
 
 Ceo program radi u jednom prozoru koji se moze menjati po velicini. Ovaj fajl
-samo povezuje izgled (screens.py, controls.py) sa logikom toka (flow.py).
+samo povezuje izgled (screens.py, controls.py, output_view.py) sa logikom toka
+(flow.py), izlazom modula (results.py) i bazom (database.py).
 
 Ekrani (QStackedWidget, uvek je vidljiv samo jedan):
     dobrodoslica - pocetni ekran
-    pitanja      - isti ekran se koristi za P0, sva pitanja modula i P99
+    pitanja      - isti ekran se koristi za P0, sva pitanja modula, P99 i P101
+    izlaz        - rezultat zavrsenog modula
 """
 
 import sys
 
 from PyQt6.QtWidgets import QApplication, QMainWindow, QMessageBox, QStackedWidget
 
-from flow import POCETAK, Tok
-from screens import DobrodoslicaEkran, PitanjaEkran, podesi_izgled
+from database import Baza, GreskaBaze
+from flow import IZLAZ, POCETAK, Tok
+from results import izvedi
+from screens import DobrodoslicaEkran, IzlazEkran, PitanjaEkran, podesi_izgled
 
 
 class GlavniProzor(QMainWindow):
-    def __init__(self):
+    def __init__(self, baza):
         super().__init__()
+        self.baza = baza
         self.setWindowTitle("GitarExpert")
         self.resize(1000, 720)
         self.setMinimumSize(520, 460)
 
-        self.tok = Tok()
+        self.tok = Tok(self.izvedi, self.sacuvaj)
         self.dobrodoslica = DobrodoslicaEkran(self.zapocni)
         self.pitanja = PitanjaEkran(
             self.dalje, self.nazad, self.preskoci, self.restartuj)
+        self.izlaz = IzlazEkran(self.dalje, self.nazad, self.restartuj)
 
         self.ekrani = QStackedWidget()
         self.ekrani.addWidget(self.dobrodoslica)
         self.ekrani.addWidget(self.pitanja)
+        self.ekrani.addWidget(self.izlaz)
         self.setCentralWidget(self.ekrani)
 
     def osvezi(self):
         """Prikazuje ekran koji odgovara trenutnom mestu u toku."""
         if self.tok.mesto == POCETAK:
+            self.dobrodoslica.prikazi(self.tok.obavestenje)
             self.ekrani.setCurrentWidget(self.dobrodoslica)
+        elif self.tok.mesto == IZLAZ:
+            self.izlaz.prikazi(self.tok.trenutno())
+            self.ekrani.setCurrentWidget(self.izlaz)
         else:
             self.pitanja.prikazi(self.tok.trenutno())
             self.ekrani.setCurrentWidget(self.pitanja)
+
+    def izvedi(self, modul, odgovori):
+        return izvedi(self.baza, modul, odgovori)
+
+    def sacuvaj(self, zapisi):
+        """Upisuje sesiju u bazu. Vraca poruku o gresci ili ''."""
+        try:
+            self.baza.sacuvaj_sesiju(zapisi)
+        except GreskaBaze as greska:
+            return str(greska)
+        return ""
 
     def zapocni(self):
         self.tok.zapocni()
         self.osvezi()
 
     def dalje(self):
-        greska = self.tok.dalje(self.pitanja.odgovor())
+        if self.tok.mesto == IZLAZ:
+            greska = self.tok.dalje()
+        else:
+            greska = self.tok.dalje(self.pitanja.odgovor())
         if greska:
             self.pitanja.prikazi_gresku(greska)
         else:
             self.osvezi()
 
     def nazad(self):
-        self.tok.sacuvaj_nacrt(self.pitanja.odgovor())
+        if self.tok.mesto != IZLAZ:
+            self.tok.sacuvaj_nacrt(self.pitanja.odgovor())
         self.tok.nazad()
         self.osvezi()
 
@@ -84,9 +110,16 @@ class GlavniProzor(QMainWindow):
 def main():
     app = QApplication(sys.argv)
     podesi_izgled(app)
-    prozor = GlavniProzor()
+    try:
+        baza = Baza()  # pri prvom pokretanju se fajl pravi i popunjava
+    except GreskaBaze as greska:
+        QMessageBox.critical(None, "GitarExpert", str(greska))
+        sys.exit(1)
+    prozor = GlavniProzor(baza)
     prozor.show()
-    sys.exit(app.exec())
+    kod = app.exec()
+    baza.zatvori()
+    sys.exit(kod)
 
 
 if __name__ == "__main__":

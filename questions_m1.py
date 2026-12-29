@@ -2,7 +2,6 @@
 
 from common import DA, DA_NE, KRAJ, NE, NE_ZNAM, NISTA, ZANROVI
 from music import TONALITETI
-from validation import provera_razlicitih
 
 BARRE = "Barre akordi"
 PRIORITETI = [
@@ -177,6 +176,7 @@ PITANJA_M1 = {
         "zasto": "Tonalitet odreduje koji akordi ulaze u progresiju.",
         "opcije": TONALITETI,
         "sledece": lambda a, o: barre_pitanje(o),
+        "ciljevi": "P6,P6a",
     },
     "P5b": {
         "tip": "radio",
@@ -185,6 +185,7 @@ PITANJA_M1 = {
                  "(R12).",
         "opcije": ["Nizak", "Srednji", "Visok", "Ne pevam"],
         "sledece": lambda a, o: barre_pitanje(o) if a == "Ne pevam" else "P5c",
+        "ciljevi": lambda a: "P6,P6a" if a == "Ne pevam" else "P5c",
     },
     "P5c": {
         "tip": "slider",
@@ -194,6 +195,7 @@ PITANJA_M1 = {
         "min": 1,
         "max": 10,
         "sledece": lambda a, o: barre_pitanje(o),
+        "ciljevi": "P6,P6a",
     },
     "P6": {
         "tip": "radio",
@@ -258,6 +260,7 @@ PITANJA_M1 = {
         "max": 180,
         "jedinica": "bpm",
         "sledece": lambda a, o: posle_tempa(o),
+        "ciljevi": "P8,P9",
     },
     "P8": {
         "tip": "checkbox",
@@ -275,12 +278,10 @@ PITANJA_M1 = {
         "sledece": "P9",
     },
     "P9": {
-        "tip": "combo_grupa",
+        "tip": "rang",
         "tekst": "Rangirajte sta vam je najvaznije.",
         "zasto": "Redosled daje tezine 4, 3, 2 i 1 pri oceni progresija.",
-        "stavke": [(f"{mesto}. mesto", PRIORITETI) for mesto in range(1, 5)],
-        "podrazumevano": PRIORITETI,
-        "provera": provera_razlicitih,
+        "opcije": PRIORITETI,
         "sledece": "P10",
     },
     "P10": {

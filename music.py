@@ -1,7 +1,13 @@
-"""Muzicki podaci i funkcije koje su potrebne za pitanja i proveru unosa."""
+"""
+Muzicka teorija: tonovi, tonaliteti, stimovi, tipovi akorda i transpozicija.
+
+Tonovi se racunaju kao visinske klase 0-11 (C=0, C#=1, ... B=11), a zice i
+note za pevanje kao MIDI brojevi (dokumentacija, poglavlje 3.1).
+"""
 
 import difflib
 import re
+from typing import NamedTuple
 
 TONOVI = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
@@ -46,10 +52,33 @@ STIMOVI = {
 UTISANA = "X"
 PRAGOVI = [UTISANA] + [str(prag) for prag in range(16)]
 
-TIPOVI_AKORDA = [
-    "", "m", "7", "maj7", "m7", "dim", "aug", "sus2", "sus4", "5", "6", "m6",
-    "9", "add9", "m9", "maj9", "dim7", "m7b5", "7sus4", "11",
-]
+# Tip akorda: stepeni durske lestvice od kojih je sastavljen, stepeni koji smeju
+# da se izostave (poglavlje 6.4), opis i karakter. Intervali se iz ovoga racunaju.
+TIPOVI = {
+    "": ("1 3 5", "", "Durski trozvuk", "vedar, stabilan"),
+    "m": ("1 b3 5", "", "Molski trozvuk", "tuzan, ozbiljan"),
+    "7": ("1 3 5 b7", "5", "Dominantni septakord",
+          "bluzerski, vuce na razresenje"),
+    "maj7": ("1 3 5 7", "5", "Veliki septakord", "topao, dzezi"),
+    "m7": ("1 b3 5 b7", "5", "Mali septakord", "opusten, melanholican"),
+    "dim": ("1 b3 b5", "", "Umanjeni trozvuk", "napet"),
+    "aug": ("1 3 #5", "", "Prekomerni trozvuk", "lebdeci, nestabilan"),
+    "sus2": ("1 2 5", "", "Suspendovani sa sekundom", "otvoren, neutralan"),
+    "sus4": ("1 4 5", "", "Suspendovani sa kvartom", "ocekivanje, napetost"),
+    "5": ("1 5", "", "Power chord", "agresivan, rok i metal"),
+    "6": ("1 3 5 6", "", "Durski sa sekstom", "vedar, starinski"),
+    "m6": ("1 b3 5 6", "", "Molski sa sekstom", "setan, dzezi"),
+    "9": ("1 3 5 b7 9", "5", "Dominantni nonakord", "pun, bluzerski"),
+    "add9": ("1 3 5 9", "5", "Durski sa dodatom nonom", "svetao, moderan"),
+    "m9": ("1 b3 5 b7 9", "5", "Mali nonakord", "mek, setan"),
+    "maj9": ("1 3 5 7 9", "5", "Veliki nonakord", "topao, prozracan"),
+    "dim7": ("1 b3 b5 bb7", "", "Umanjeni septakord", "veoma napet"),
+    "m7b5": ("1 b3 b5 b7", "", "Poluumanjeni septakord", "napet, setan"),
+    "7sus4": ("1 4 5 b7", "5", "Dominantni sa kvartom", "ocekivanje"),
+    "11": ("1 3 5 b7 9 11", "3 5", "Dominantni undecimakord",
+           "gust, lebdeci"),
+}
+TIPOVI_AKORDA = list(TIPOVI)
 OSNOVE = ["C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#",
           "Ab", "A", "A#", "Bb", "B"]
 NAZIVI_AKORDA = [osnova + tip for osnova in OSNOVE for tip in TIPOVI_AKORDA]
@@ -110,3 +139,173 @@ def predlog_akorda(naziv):
 def razdvoji_akorde(tekst):
     """'Am F, C - G' -> ['Am', 'F', 'C', 'G']"""
     return [deo for deo in re.split(r"[\s,;|\-\u2013]+", tekst) if deo]
+
+
+# --------------------------------------------------------------------------
+# Akord kao vrednost
+# --------------------------------------------------------------------------
+LESTVICE = {"dur": (0, 2, 4, 5, 7, 9, 11), "mol": (0, 2, 3, 5, 7, 8, 10)}
+SA_BEMOLIMA = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"]
+# Imena akorda u bazi, onako kako se najcesce pisu.
+UOBICAJENA_IMENA = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"]
+
+
+class Akord(NamedTuple):
+    """Akord bez obzira na to kako je zapisan (C# i Db su isti akord)."""
+
+    osnova: int
+    tip: str = ""
+    bas: int | None = None  # samo kada najdublji ton nije osnova (C/E)
+
+
+def klasa(ton):
+    """Visinska klasa tona: C -> 0, Bb -> 10, E# -> 5."""
+    pomak = ton.count("#") - ton.count("b")
+    return (TONOVI.index(ton[0]) + pomak) % 12
+
+
+def procitaj_akord(naziv):
+    """'F#m7' -> Akord(6, 'm7'), 'C/E' -> Akord(0, '', 4)"""
+    if not ispravan_akord(naziv):
+        raise ValueError(f"nepoznat akord: {naziv}")
+    akord, _, bas = naziv.partition("/")
+    duzina = 2 if akord[1:2] in ("#", "b") else 1
+    osnova = klasa(akord[:duzina])
+    bas = klasa(bas) if bas else osnova
+    return Akord(osnova, akord[duzina:], None if bas == osnova else bas)
+
+
+def stepen_u_polutonove(stepen):
+    """'b7' -> 10, '9' -> 14"""
+    broj = int(stepen.lstrip("#b"))
+    oktava, mesto = divmod(broj - 1, 7)
+    pomak = stepen.count("#") - stepen.count("b")
+    return LESTVICE["dur"][mesto] + 12 * oktava + pomak
+
+
+def intervali(tip):
+    """Intervali od osnovnog tona u polutonovima, npr. maj7 -> (0, 4, 7, 11)."""
+    return tuple(stepen_u_polutonove(s) for s in TIPOVI[tip][0].split())
+
+
+def opcioni_intervali(tip):
+    return tuple(stepen_u_polutonove(s) % 12 for s in TIPOVI[tip][1].split())
+
+
+def klase_akorda(akord):
+    """Skup visinskih klasa od kojih je akord sastavljen (sa basom)."""
+    klase = {(akord.osnova + i) % 12 for i in intervali(akord.tip)}
+    return klase if akord.bas is None else klase | {akord.bas}
+
+
+def transponuj(akord, polutonova):
+    bas = akord.bas
+    return Akord(
+        (akord.osnova + polutonova) % 12, akord.tip,
+        None if bas is None else (bas + polutonova) % 12,
+    )
+
+
+def ime_tona(ton, bemoli=False):
+    return (SA_BEMOLIMA if bemoli else TONOVI)[ton]
+
+
+def ime_akorda(akord, imena=None):
+    """Ispisuje akord. imena je spisak imena tonova (TONOVI ili SA_BEMOLIMA)."""
+    imena = imena or UOBICAJENA_IMENA
+    naziv = imena[akord.osnova] + akord.tip
+    return naziv if akord.bas is None else f"{naziv}/{imena[akord.bas]}"
+
+
+def tonovi_akorda(osnova, tip):
+    """Imena tonova pisana kao u notama: ('C', '') -> ['C', 'E', 'G'].
+    Svaki stepen dobija svoje slovo, pa je Cm7 = C Eb G Bb, a ne C D# G A#.
+    Dvostruki predznaci se zamenjuju jednostavnijim imenom."""
+    slova = "CDEFGAB"
+    imena = []
+    for stepen in TIPOVI[tip][0].split():
+        broj = int(stepen.lstrip("#b"))
+        slovo = slova[(slova.index(osnova[0]) + broj - 1) % 7]
+        ton = (klasa(osnova) + stepen_u_polutonove(stepen)) % 12
+        razlika = (ton - klasa(slovo) + 6) % 12 - 6
+        if abs(razlika) > 1:
+            imena.append(ime_tona(ton, bemoli=razlika < 0))
+        else:
+            imena.append(slovo + {-1: "b", 0: "", 1: "#"}[razlika])
+    return imena
+
+
+# --------------------------------------------------------------------------
+# Tonaliteti
+# --------------------------------------------------------------------------
+TONALITETI_SA_BEMOLIMA = {
+    "F dur", "Bb dur", "Eb dur", "Ab dur", "Db dur",
+    "D mol", "G mol", "C mol", "F mol", "Bb mol",
+}
+
+
+def procitaj_tonalitet(tonalitet):
+    """'Bb dur' -> (10, 'dur')"""
+    ton, mod = tonalitet.split()
+    return klasa(ton), mod
+
+
+def ime_tonaliteta(tonika, mod):
+    return next(t for t in TONALITETI if procitaj_tonalitet(t) == (tonika % 12, mod))
+
+
+def imena_u_tonalitetu(tonalitet):
+    """Tonaliteti sa bemolima pisu bemole, ostali krstove (poglavlje 6.9)."""
+    return SA_BEMOLIMA if tonalitet in TONALITETI_SA_BEMOLIMA else TONOVI
+
+
+def osnovni_trozvuk(tip):
+    """Trozvuk na kome je tip zasnovan: maj9 -> dur, m7 -> mol, m7b5 -> dim."""
+    prvi_stepeni = TIPOVI[tip][0].split()[:3]
+    for trozvuk in ("", "m", "dim", "aug"):
+        if TIPOVI[trozvuk][0].split() == prvi_stepeni:
+            return trozvuk
+    return tip
+
+
+def dijatonski_trozvuci(tonalitet):
+    """Skup (osnova, tip trozvuka) koji pripadaju tonalitetu. U molu je
+    dozvoljen i durski peti stepen (poglavlje 3.1: v ili V)."""
+    tonika, mod = procitaj_tonalitet(tonalitet)
+    lestvica = [(tonika + s) % 12 for s in LESTVICE[mod]]
+    trozvuci = set()
+    for i, ton in enumerate(lestvica):
+        terca = (lestvica[(i + 2) % 7] - ton) % 12
+        kvinta = (lestvica[(i + 4) % 7] - ton) % 12
+        trozvuci.add((ton, {(4, 7): "", (3, 7): "m", (3, 6): "dim"}[terca, kvinta]))
+    if mod == "mol":
+        trozvuci.add(((tonika + 7) % 12, ""))
+    return trozvuci
+
+
+def je_dijatonski(akord, tonalitet):
+    trozvuk = osnovni_trozvuk(akord.tip)
+    dozvoljeni = dijatonski_trozvuci(tonalitet)
+    if trozvuk in ("", "m", "dim", "aug"):
+        return (akord.osnova, trozvuk) in dozvoljeni
+    # Power chord i suspendovani nemaju tercu, pa se gledaju samo tonovi.
+    tonika, mod = procitaj_tonalitet(tonalitet)
+    lestvica = {(tonika + s) % 12 for s in LESTVICE[mod]}
+    return klase_akorda(akord) <= lestvica
+
+
+def proceni_tonalitet(akordi):
+    """Tonalitet u koji se uklapa najvise akorda. Kada ih je vise (C dur i
+    A mol imaju iste akorde), presuduje prvi, pa poslednji akord."""
+    def ocena(tonalitet):
+        tonika, mod = procitaj_tonalitet(tonalitet)
+        suprotan = "m" if mod == "dur" else ""
+        je_tonika = [
+            a.osnova == tonika and osnovni_trozvuk(a.tip) not in (suprotan, "dim", "aug")
+            for a in akordi
+        ]
+        return (
+            sum(je_dijatonski(a, tonalitet) for a in akordi),
+            je_tonika[0], je_tonika[-1], any(je_tonika),
+        )
+    return max(TONALITETI, key=ocena)

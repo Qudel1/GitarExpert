@@ -10,8 +10,9 @@ from functools import partial
 
 from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtWidgets import (
-    QButtonGroup, QCheckBox, QComboBox, QCompleter, QGridLayout, QHBoxLayout,
-    QLabel, QLineEdit, QRadioButton, QSlider, QVBoxLayout, QWidget,
+    QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QCompleter,
+    QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QRadioButton,
+    QSlider, QVBoxLayout, QWidget,
 )
 
 from music import razdvoji_akorde
@@ -155,7 +156,7 @@ class ComboUnos(Unos):
 
 
 class ComboGrupaUnos(Unos):
-    """Vise padajucih lista: zice, rang lista, par akorda, opseg glasa."""
+    """Vise padajucih lista: zice, par akorda, opseg glasa."""
 
     def __init__(self, pitanje):
         super().__init__()
@@ -174,6 +175,47 @@ class ComboGrupaUnos(Unos):
 
     def odgovor(self):
         return [lista.vrednost() for lista in self.liste]
+
+
+class RangUnos(Unos):
+    """Rangiranje: jedna lista cije se stavke prevlace. Redosled u listi je
+    odgovor, a na vrhu je najvaznija stavka."""
+
+    UPUTSTVO = "Prevucite stavke, najvaznija neka bude na vrhu"
+
+    def __init__(self, pitanje):
+        super().__init__()
+        self.lista = QListWidget()
+        self.lista.setObjectName("rang")
+        self.lista.setDragDropMode(QAbstractItemView.DragDropMode.InternalMove)
+        self.lista.setDefaultDropAction(Qt.DropAction.MoveAction)
+        self.lista.setSelectionMode(
+            QAbstractItemView.SelectionMode.SingleSelection)
+        self.lista.addItems(pitanje["odgovor"])
+        for red in range(self.lista.count()):
+            # Stavka se pusta izmedu drugih stavki, a ne preko neke od njih
+            # (inace bi je Qt pregazio).
+            stavka = self.lista.item(red)
+            stavka.setFlags(stavka.flags() & ~Qt.ItemFlag.ItemIsDropEnabled)
+        self.lista.setCurrentRow(0)
+        self.lista.setCursor(Qt.CursorShape.OpenHandCursor)
+
+        uputstvo = oznaka_stavke(self.UPUTSTVO)
+        uputstvo.setWordWrap(True)
+        kolona = QVBoxLayout(self)
+        kolona.addWidget(uputstvo)
+        kolona.addWidget(self.lista)
+        kolona.addStretch(1)
+
+    def showEvent(self, event):
+        """Visina se racuna tek kada je stil primenjen, da se vide sve stavke."""
+        super().showEvent(event)
+        visina = sum(
+            self.lista.sizeHintForRow(red) for red in range(self.lista.count()))
+        self.lista.setFixedHeight(visina + 2 * self.lista.frameWidth() + 4)
+
+    def odgovor(self):
+        return [self.lista.item(red).text() for red in range(self.lista.count())]
 
 
 class SliderUnos(Unos):
@@ -268,6 +310,7 @@ KONTROLE = {
     "checkbox": CheckboxUnos,
     "combo": ComboUnos,
     "combo_grupa": ComboGrupaUnos,
+    "rang": RangUnos,
     "slider": SliderUnos,
     "slider_grupa": SliderGrupaUnos,
     "text": TekstUnos,
