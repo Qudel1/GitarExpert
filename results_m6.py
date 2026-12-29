@@ -1,7 +1,9 @@
 """Izlaz modula M6: tabulatura iz biblioteke ili generisana (4.8, 6.13)."""
 
+from artists import imenik, spoji_osobine
 from fingering import opisi_prstored, procitaj_zice
 from identifier import identifikuj
+from inference import kombinuj_cf
 from music import (
     SA_BEMOLIMA, STANDARDNI_STIM, TONOVI, ime_akorda, ime_tonaliteta,
     imena_u_tonalitetu, klasa, najdublji_ton, odsvirane_note, proceni_tonalitet,
@@ -11,6 +13,7 @@ from output import (
     dijagrami, izlaz, kako, napomena, pasus, podnaslov, polutona, stavke,
     tabulatura, za_levoruke,
 )
+from progressions import ima_oblik
 from questions_m6 import GENERISI, PRETVORI
 from tablature import (
     akord_kao_dogadaj, generisi_tab, ima_prazne_zice, ispisi_tab,
@@ -18,6 +21,14 @@ from tablature import (
 )
 
 NAJVISE_SLICNIH = 5
+# Tempo tabulatura u biblioteci je od 60 do 110 bpm.
+BRZO, SPORO = 100, 70
+# Kada se trazi po izvodacu, osobine vrede vise od samog zanra (2).
+TEZINA_STILA = 3
+OBLIK_OSOBINE = {
+    "power_akordi": "power", "otvoreni_akordi": "open", "barre_akordi": "barre",
+    "septakordi": "seventh",
+}
 
 
 def izvedi(baza, odgovori):
@@ -31,9 +42,31 @@ def izvedi(baza, odgovori):
 # --------------------------------------------------------------------------
 # Trazenje u biblioteci
 # --------------------------------------------------------------------------
-def pretrazi(tabulature, poznati=None, tezina=None, vrste=None, zanr=None):
+def ispunjava(osobina, tab, prstoredi):
+    """Koliko tabulatura ima osobinu izvodaca, od 0 do 1. Distorzija ne moze da
+    se vidi iz tabulature, pa ne utice na izbor."""
+    if osobina in OBLIK_OSOBINE:
+        return sum(
+            ima_oblik(OBLIK_OSOBINE[osobina], akord, prstoredi[akord[:2]])
+            for akord in tab["akordi"]) / len(tab["akordi"])
+    return float({
+        "prebiranje": "prebiranje" in tab["naziv"].lower(),
+        "brz_tempo": tab["bpm"] >= BRZO, "spor_tempo": tab["bpm"] <= SPORO,
+    }.get(osobina, False))
+
+
+def cf_stila(osobine, tab, prstoredi):
+    """Kombinovan CF osobina izvodaca koje tabulatura ima."""
+    ukupno = 0.0
+    for osobina, cf in osobine.items():
+        ukupno = kombinuj_cf(ukupno, cf * ispunjava(osobina, tab, prstoredi))
+    return ukupno
+
+
+def pretrazi(tabulature, poznati=None, tezina=None, vrste=None, zanr=None,
+             osobine=None, prstoredi=None):
     """Tabulature od najbolje, kao (skor, pokrivenost, tabulatura):
-    5 * pokrivenost + 2 * [zanr] - 0.5 * |tezina - zeljena|"""
+    5 * pokrivenost + 2 * [zanr] - 0.5 * |tezina - zeljena| + 3 * CF stila"""
     rezultati = []
     for tab in tabulature:
         if vrste and tab["tip"] not in vrste:
@@ -44,6 +77,8 @@ def pretrazi(tabulature, poznati=None, tezina=None, vrste=None, zanr=None):
         skor = 5 * pokrivenost + 2 * (tab["zanr"] == zanr)
         if tezina is not None:
             skor -= 0.5 * abs(tab["tezina"] - tezina)
+        if osobine:
+            skor += TEZINA_STILA * cf_stila(osobine, tab, prstoredi)
         rezultati.append((skor, pokrivenost, tab))
     rezultati.sort(key=lambda r: -r[0])
     if poznati is not None and any(pokriv == 1 for _, pokriv, _ in rezultati):
@@ -57,8 +92,12 @@ def _iz_biblioteke(baza, odgovori):
     poznati = None
     if "P63" in odgovori:
         poznati = {procitaj_akord(ime) for ime in odgovori["P63"]}
+    uzori = imenik.prepoznaj(odgovori.get("P62", "")) if "P62a" not in odgovori else []
+    osobine = spoji_osobine(uzori)
+    prstoredi = baza.dozvoljeni_prstoredi() if uzori else {}
     rezultati = pretrazi(
-        sve, poznati, odgovori.get("P64"), odgovori.get("P64a"), odgovori.get("P64b"))
+        sve, poznati, odgovori.get("P64"), odgovori.get("P64a"),
+        odgovori.get("P64b"), osobine, prstoredi)
     blokovi = []
     if "P62a" in odgovori:
         tab = next(t for t in sve if t["naziv"] == odgovori["P62a"])
@@ -68,17 +107,27 @@ def _iz_biblioteke(baza, odgovori):
         objasnjenje = ["Tabulatura je izabrana po nazivu."]
     else:
         skor, _, tab = rezultati.pop(0)
-        if "P62" in odgovori:
+        if uzori:
+            blokovi.append(napomena(
+                "U biblioteci su sopstvene vezbe, a ne pesme izvodaca. Izabrana je "
+                "tabulatura najbliza stilu koji ima "
+                f"{', '.join(izvodac.naziv for izvodac in uzori)}."))
+        elif "P62" in odgovori:
             blokovi.append(napomena(
                 f"U biblioteci nema naslova \"{odgovori['P62']}\", pa je tabulatura "
                 "izabrana po tezini, vrsti i zanru."))
-        objasnjenje = [f"Skor: {skor:.1f}"]
+        objasnjenje = [f"Skor: {skor:.1f}"] + [
+            f"Po uzoru na {izvodac.izvor(osobina)}: ima je "
+            f"{ispunjava(osobina, tab, prstoredi):.0%} tabulature"
+            for izvodac in uzori for osobina in izvodac.osobine
+            if ispunjava(osobina, tab, prstoredi)]
     if tab["zanr"] != odgovori.get("P64b", tab["zanr"]) and "P62a" not in odgovori:
         blokovi.append(napomena(
             f"Za zanr {odgovori['P64b']} nema boljeg izbora uz ostale filtere."))
     objasnjenje.append(
         "Skor = 5 * pokrivenost akorda + 2 ako je zanr isti - 0.5 po stepenu "
-        "razlike u tezini. Vrsta iz P64a je obavezna.")
+        "razlike u tezini. Vrsta iz P64a je obavezna."
+        + (" Za izvodaca se dodaje 3 * kombinovan CF osobina." if uzori else ""))
 
     imena = imena_u_tonalitetu(tab["tonalitet"])
     akordi = [ime_akorda(a, imena) for a in tab["akordi"]]
@@ -106,7 +155,8 @@ def _iz_biblioteke(baza, odgovori):
     blokovi += [_ocena(odgovori, f"{tab['tezina']} od 10"), kako(objasnjenje)]
     return izlaz(
         tab["naziv"], blokovi, izvor="biblioteka", naziv=tab["naziv"],
-        slicne=[t["naziv"] for t in slicne], **podaci)
+        slicne=[t["naziv"] for t in slicne],
+        uzori=[izvodac.naziv for izvodac in uzori], **podaci)
 
 
 # --------------------------------------------------------------------------

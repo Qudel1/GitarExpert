@@ -1,0 +1,95 @@
+izvodjac,osobina,cf
+Nirvana,power_akordi,0.9
+Nirvana,distorzija,0.9
+Ramones,power_akordi,0.95
+Ramones,brz_tempo,0.95
+Ramones,distorzija,0.8
+Green Day,power_akordi,0.85
+Green Day,brz_tempo,0.8
+Green Day,barre_akordi,0.6
+Sex Pistols,power_akordi,0.9
+Sex Pistols,distorzija,0.85
+AC/DC,power_akordi,0.85
+AC/DC,otvoreni_akordi,0.6
+AC/DC,distorzija,0.7
+Metallica,power_akordi,0.9
+Metallica,distorzija,0.95
+Metallica,brz_tempo,0.8
+Black Sabbath,power_akordi,0.95
+Black Sabbath,distorzija,0.9
+Black Sabbath,spor_tempo,0.6
+Iron Maiden,power_akordi,0.7
+Iron Maiden,distorzija,0.9
+Iron Maiden,brz_tempo,0.7
+Foo Fighters,power_akordi,0.8
+Foo Fighters,distorzija,0.8
+Foo Fighters,barre_akordi,0.6
+Oasis,otvoreni_akordi,0.85
+Coldplay,otvoreni_akordi,0.7
+The Beatles,otvoreni_akordi,0.8
+The Beatles,septakordi,0.5
+Bob Dylan,otvoreni_akordi,0.95
+Bob Dylan,prebiranje,0.4
+Johnny Cash,otvoreni_akordi,0.95
+Simon & Garfunkel,prebiranje,0.85
+Simon & Garfunkel,otvoreni_akordi,0.8
+Ed Sheeran,otvoreni_akordi,0.8
+Ed Sheeran,prebiranje,0.5
+Taylor Swift,otvoreni_akordi,0.8
+Leonard Cohen,prebiranje,0.85
+Leonard Cohen,otvoreni_akordi,0.8
+Leonard Cohen,spor_tempo,0.7
+Nick Drake,prebiranje,0.95
+Tommy Emmanuel,prebiranje,0.98
+Tommy Emmanuel,otvoreni_akordi,0.5
+Chet Atkins,prebiranje,0.98
+Andy McKee,prebiranje,0.95
+B.B. King,septakordi,0.7
+Muddy Waters,septakordi,0.85
+Stevie Ray Vaughan,septakordi,0.85
+Stevie Ray Vaughan,distorzija,0.6
+Robert Johnson,septakordi,0.85
+Robert Johnson,otvoreni_akordi,0.7
+Eric Clapton,septakordi,0.6
+Wes Montgomery,septakordi,0.9
+Joe Pass,septakordi,0.95
+Joe Pass,barre_akordi,0.8
+Django Reinhardt,septakordi,0.8
+Django Reinhardt,brz_tempo,0.8
+Pat Metheny,septakordi,0.8
+George Benson,septakordi,0.85
+Rammstein,power_akordi,0.9
+Rammstein,distorzija,0.9
+System of a Down,distorzija,0.85
+Pantera,power_akordi,0.85
+Pantera,distorzija,0.95
+Slayer,power_akordi,0.8
+Slayer,distorzija,0.95
+Slayer,brz_tempo,0.95
+Megadeth,brz_tempo,0.85
+Megadeth,distorzija,0.95
+Megadeth,power_akordi,0.7
+Motorhead,power_akordi,0.95
+Motorhead,brz_tempo,0.8
+Misfits,power_akordi,0.9
+Misfits,brz_tempo,0.8
+Bad Religion,power_akordi,0.85
+Bad Religion,brz_tempo,0.85
+Blink-182,power_akordi,0.85
+Blink-182,brz_tempo,0.8
+Eagles,otvoreni_akordi,0.85
+Eagles,prebiranje,0.5
+Fleetwood Mac,prebiranje,0.6
+Fleetwood Mac,otvoreni_akordi,0.8
+Jack Johnson,otvoreni_akordi,0.85
+Jack Johnson,prebiranje,0.5
+Jack Johnson,spor_tempo,0.6
+Damien Rice,prebiranje,0.7
+Mumford & Sons,otvoreni_akordi,0.8
+Mumford & Sons,brz_tempo,0.6
+The Lumineers,otvoreni_akordi,0.9
+Tracy Chapman,prebiranje,0.7
+Tracy Chapman,otvoreni_akordi,0.8
+Jason Mraz,otvoreni_akordi,0.75
+Jason Mraz,septakordi,0.5
+John Mayer,septakordi,0.6

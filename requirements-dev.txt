@@ -1,0 +1,5 @@
+# Za pravljenje instalacije (build.bat). Python 3.14 trazi PyInstaller 6.15+.
+-r requirements.txt
+pyinstaller>=6.15
+# Pravi ikonu od logotipa (assets/logo.jpg), jer Windows trazi .ico
+pillow

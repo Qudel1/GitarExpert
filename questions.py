@@ -16,6 +16,9 @@ pitanje je recnik (dict) sa poljima:
 
 Neobavezna polja: podrazumevano, obavezno, provera, predlozi, dopuna,
 min_izbora, max_izbora, iskljucive (opcije koje iskljucuju sve ostale),
+onemogucene (recnik {opcija: razlog}, takve opcije su sive),
+predlozi_zarezom (predlozi se nude za svako ime posle zareza),
+opis (funkcija (tekst) ciji se rezultat prikazuje ispod polja za tekst),
 preskok (funkcija (o) koja vraca cilj dugmeta Preskoci ili None) i ciljevi
 (moguca sledeca pitanja, kada zavise i od ranijih odgovora; upisuju se u bazu).
 """
@@ -33,9 +36,9 @@ MODULI = {"M1": M1, "M2": M2, "M3": M3, "M4": M4, "M5": M5, "M6": M6}
 OPCIJA_ZA_MODUL = {oznaka: modul["opcija"] for oznaka, modul in MODULI.items()}
 MODUL_ZA_OPCIJU = {opcija: oznaka for oznaka, opcija in OPCIJA_ZA_MODUL.items()}
 
-DRUGI_MODUL = "Da, drugi modul"
-ISTI_MODUL = "Da, isti modul sa drugim podacima"
-ZAVRSI = "Ne, zavrsi"
+DRUGI_MODUL = "Drugi modul"
+ISTI_MODUL = "Ponovi isti modul"
+ZAVRSI = "Kraj, prikazi rezultate"
 
 P0 = {
     "tip": "radio",
@@ -47,15 +50,17 @@ P0 = {
 P99 = {
     "tip": "radio",
     "tekst": "Zelite li jos nesto?",
-    "zasto": "Mozete da predete na drugi modul ili da isti modul ponovite "
-             "od pocetka. Ponavljanje brise stare odgovore tog modula.",
+    "zasto": "Mozete da predete na modul koji jos niste zavrsili ili da isti "
+             "modul ponovite od pocetka. Ponavljanje brise stare odgovore i "
+             "rezultat tog modula. Rezultati svih zavrsenih modula se prikazuju "
+             "zajedno, na kraju.",
     "opcije": [DRUGI_MODUL, ISTI_MODUL, ZAVRSI],
 }
 
 P101 = {
     "tip": "radio",
     "tekst": "Zelite li da sacuvamo rezultat?",
-    "zasto": "Odgovori i izlaz svih modula koje ste sada prosli upisuju se u "
-             "bazu na ovom racunaru.",
+    "zasto": "Odgovori i rezultati svih zavrsenih modula upisuju se u bazu na "
+             "ovom racunaru, kao jedna sesija.",
     "opcije": DA_NE,
 }

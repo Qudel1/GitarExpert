@@ -21,11 +21,12 @@ from seed_music import BLUES_FORME, NASLOVI, TABULATURE
 from tablature import NAJVISI_PRAG_TABA, OBRASCI, pragovi, procitaj_tab
 
 # Tabela 9 iz dokumentacije. Pitanja su 111 iz poglavlja 4 i P101 (nema P100 i
-# P102), a pravilo R61 je dodato.
+# P102), a pravila R61-R69 su dodata.
 OCEKIVANO = {
     "chord_types": 20, "chords": 240, "fingerings": 480,
-    "progression_templates": 40, "rules": 61, "questions": 112, "advice": 30,
-    "tabs": 60, "sessions": 0,
+    "progression_templates": 40, "rules": 69, "questions": 112, "advice": 30,
+    "tabs": 60, "glossary": 47, "artists": 350, "genre_traits": 33,
+    "artist_traits": 94, "sessions": 0,
 }
 
 
@@ -53,7 +54,7 @@ def test_drugo_pokretanje_koristi_istu_bazu(tmp_path):
     prva.sacuvaj_sesiju([("M1", {"P1": "Ne znam"}, {"akordi": ["Em"]})])
     prva.zatvori()
     druga = Baza(putanja)
-    assert druga.sesije()[0]["cinjenice"] == {"P1": "Ne znam"}
+    assert druga.sesije()[0]["cinjenice"] == {"M1": {"P1": "Ne znam"}}
     assert druga.broj_zapisa()["chords"] == 240
     druga.zatvori()
 
@@ -90,7 +91,7 @@ def test_kolone_kao_u_poglavlju_7_3(baza):
                      "uslov_pojavljivanja modul",
         "answers": "id question_id oznaka vrednost sledece_pitanje efekti",
         "advice": "id simptom savet vezba",
-        "sessions": "id vreme modul cinjenice rezultat",
+        "sessions": "id vreme moduli cinjenice rezultat",
         "tabs": "id naziv tip zanr tonalitet stim tezina bpm izvor tab_text",
         "tab_chords": "tab_id chord_id redni_broj",
     }.items():
@@ -173,7 +174,7 @@ def test_pitanja_imaju_razlog_i_uslov(baza):
     assert all(all(red) for red in redovi)
     uslovi = {red[0]: red[3] for red in redovi}
     assert uslovi["P3b"] == "P3 = Blues"
-    assert uslovi["P0"] == "P99 = Da, drugi modul"
+    assert uslovi["P0"] == "P99 = Drugi modul"
     for pid, modul in ((r[0], r[4]) for r in redovi):
         assert modul == "sesija" or pid in MODULI[modul]["pitanja"]
     oznake = {red[0] for red in redovi} | {KRAJ, "prvo pitanje modula"}
@@ -187,7 +188,7 @@ def test_pitanja_imaju_razlog_i_uslov(baza):
 def test_pravila_su_ispravno_zapisana(baza):
     pravila = baza.pravila()
     saveti = baza.saveti()
-    assert [p["id"] for p in pravila] == [f"R{i}" for i in range(1, 62)]
+    assert [p["id"] for p in pravila] == [f"R{i}" for i in range(1, 70)]
     upotrebljeni = set()
     for pravilo in pravila:
         assert pravilo["uslovi"] and pravilo["zakljucak"] and pravilo["objasnjenje"]
@@ -259,6 +260,107 @@ def test_tabulature_samo_sa_poznatim_akordima(baza):
         t["naziv"] for t in baza.tabulature() if set(t["akordi"]) <= set(poznati)}
     assert set(nazivi) == ocekivano != set()
     assert baza.tabulature_sa_akordima([]) == []
+
+
+def test_cela_sesija_je_jedan_red(tmp_path):
+    baza = Baza(str(tmp_path / "gitarexpert.db"))
+    m1 = ("M1", {"P1": "Ne znam"}, {"naslov": "Preporucene progresije"})
+    m4 = ("M4", {"P40": "Problem sa stimom"}, {"naslov": "Saveti"})
+    prva = baza.sacuvaj_sesiju([m1])
+    assert baza.sacuvaj_sesiju([m1, m4], prva) == prva  # nastavljena sesija
+    druga = baza.sacuvaj_sesiju([m4])
+    assert druga != prva
+    sesije = {sesija["id"]: sesija for sesija in baza.sesije()}
+    assert {i: s["moduli"] for i, s in sesije.items()} == {
+        prva: ["M1", "M4"], druga: ["M4"]}
+    assert sesije[prva]["cinjenice"] == {"M1": m1[1], "M4": m4[1]}
+    assert sesije[prva]["rezultat"] == {"M1": m1[2], "M4": m4[2]}
+    # Ako je red u meduvremenu obrisan, sesija dobija nov.
+    baza.veza.execute("DELETE FROM sessions")
+    baza.sacuvaj_sesiju([m1], prva)
+    assert [s["moduli"] for s in baza.sesije()] == [["M1"]]
+    baza.zatvori()
+
+
+def napravi_verziju_1(putanja, redovi):
+    """Baza kakvu je pravila ranija verzija: sessions ima red po modulu."""
+    veza = sqlite3.connect(putanja)
+    veza.execute("CREATE TABLE sessions (id INTEGER PRIMARY KEY, vreme TEXT, "
+                 "modul TEXT, cinjenice TEXT, rezultat TEXT)")
+    veza.executemany("INSERT INTO sessions (vreme, modul, cinjenice, rezultat) "
+                     "VALUES (?, ?, ?, ?)", redovi)
+    veza.execute("PRAGMA user_version = 1")
+    veza.commit()
+    veza.close()
+
+
+def test_stara_baza_se_nadograduje_i_cuva_sesije(tmp_path):
+    putanja = tmp_path / "gitarexpert.db"
+    napravi_verziju_1(putanja, [
+        ("2026-12-29 15:51:42", "M1", '{"P1": "Ne znam"}', '{"naslov": "A"}'),
+        ("2026-12-29 15:51:42", "M2", '{"P27": "Em"}', '{"naslov": "B"}'),
+        ("2026-12-29 18:00:00", "M1", '{"P1": "Vise"}', '{"naslov": "C"}'),
+    ])
+    baza = Baza(str(putanja))
+    assert [(s["vreme"], s["moduli"]) for s in baza.sesije()] == [
+        ("2026-12-29 18:00:00", ["M1"]), ("2026-12-29 15:51:42", ["M1", "M2"])]
+    assert baza.sesije()[1]["cinjenice"] == {
+        "M1": {"P1": "Ne znam"}, "M2": {"P27": "Em"}}
+    assert baza.sesije()[1]["rezultat"]["M2"] == {"naslov": "B"}
+    assert baza.broj_zapisa()["chords"] == 240
+    baza.zatvori()
+    ponovo = Baza(str(putanja))  # druga nadogradnja nije potrebna
+    assert len(ponovo.sesije()) == 2
+    ponovo.zatvori()
+    assert list(tmp_path.iterdir()) == [putanja]
+
+
+def test_verzija_2_dobija_recnik_a_sesije_ostaju_iste(tmp_path):
+    putanja = str(tmp_path / "gitarexpert.db")
+    baza = Baza(putanja)
+    for modul in ("M1", "M4"):
+        baza.sacuvaj_sesiju([(modul, {"P1": "Ne znam"}, {"naslov": modul})])
+    pre = baza.sesije()
+    baza.veza.execute("DROP TABLE glossary")  # tako je izgledala verzija 2
+    baza.veza.execute("PRAGMA user_version = 2")
+    baza.veza.commit()
+    baza.zatvori()
+    nova = Baza(putanja)
+    assert nova.broj_zapisa()["glossary"] == 47
+    assert nova.sesije() == pre
+    nova.zatvori()
+    assert database.procitaj_verziju(putanja) == database.VERZIJA
+
+
+def test_verzija_3_dobija_izvodace_a_sesije_ostaju_iste(tmp_path):
+    putanja = str(tmp_path / "gitarexpert.db")
+    baza = Baza(putanja)
+    baza.sacuvaj_sesiju([
+        ("M1", {"P1": "Ne znam", "P3a": "Nirvana"}, {"naslov": "A", "blokovi": []}),
+        ("M5", {"P50": "Barre akordi"}, {"naslov": "B", "blokovi": []})])
+    baza.sacuvaj_sesiju([("M2", {"P27": "Em"}, {"naslov": "C", "blokovi": []})])
+    pre = baza.sesije()
+    with baza.veza:  # tako je izgledala verzija 3
+        for tabela in ("artist_traits", "genre_traits", "artists"):
+            baza.veza.execute(f"DROP TABLE {tabela}")
+        baza.veza.execute("DELETE FROM rules WHERE rowid > 61")
+    baza.veza.execute("PRAGMA user_version = 3")
+    baza.zatvori()
+    nova = Baza(putanja)
+    broj = nova.broj_zapisa()
+    assert {t: broj[t] for t in OCEKIVANO} == {**OCEKIVANO, "sessions": 2}
+    assert nova.sesije() == pre
+    nova.zatvori()
+    assert database.procitaj_verziju(putanja) == database.VERZIJA == 4
+
+
+def test_neuspela_nadogradnja_ne_dira_stari_fajl(tmp_path):
+    putanja = tmp_path / "gitarexpert.db"
+    napravi_verziju_1(putanja, [("2026-12-29", "M1", "nije json", "{}")])
+    pre = putanja.read_bytes()
+    with pytest.raises(GreskaBaze, match="gitarexpert.db"):
+        Baza(str(putanja))
+    assert putanja.read_bytes() == pre
 
 
 def test_greska_pri_upisu_sesije(tmp_path):

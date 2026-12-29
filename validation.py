@@ -83,6 +83,8 @@ def proveri(pitanje, odgovor):
     if tip in ("radio", "combo"):
         if odgovor not in pitanje["opcije"]:
             return "Izaberite odgovor da biste nastavili."
+        if odgovor in pitanje.get("onemogucene", {}):
+            return f"Ova opcija nije dostupna: {pitanje['onemogucene'][odgovor]}."
     elif tip == "checkbox":
         najmanje = pitanje.get("min_izbora", 1)
         najvise = pitanje.get("max_izbora")

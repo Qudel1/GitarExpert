@@ -76,7 +76,7 @@ def test_tezina_i_zanr_iz_m1_su_predlozeni():
         ("P6c", ["Nista od navedenog"]), ("P7", "3 akorda"), ("P7b", 90),
         ("P9", PRIORITETI), ("P10", "Ne"),
     ])
-    tok.dalje("Da, drugi modul")
+    tok.dalje("Drugi modul")
     prodji(udji_u_modul("M6", tok), do_filtera)
     assert tok.trenutno()["odgovor"] == 2
     prodji(tok, [("P64", 2), ("P64a", ["Solo"])])

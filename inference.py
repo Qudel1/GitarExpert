@@ -37,6 +37,7 @@ class Aktiviranje(NamedTuple):
     objasnjenje: str
     cinjenice: dict
     cf: float
+    izvori: tuple = ()  # odakle su cinjenice, ako ih nije uneo korisnik
 
 
 class Akcija(NamedTuple):
@@ -49,10 +50,13 @@ class RadnaMemorija:
     def __init__(self):
         self.cinjenice = {}
         self.redosled = []  # nazivi, od najstarije do najnovije
+        self.izvori = {}  # naziv -> opisi izvora, za objasnjenje
 
-    def dodaj(self, naziv, vrednost, cf=1.0):
+    def dodaj(self, naziv, vrednost, cf=1.0, izvor=None):
         """Upisuje cinjenicu. Ista vrednost iz drugog izvora pojacava
         izvesnost, a drugacija ne menja ono sto je vec zakljuceno."""
+        if izvor:
+            self.izvori.setdefault(naziv, []).append(izvor)
         stara = self.cinjenice.get(naziv)
         if stara is None:
             self.cinjenice[naziv] = Cinjenica(vrednost, cf)
@@ -127,7 +131,9 @@ class MasinaZakljucivanja:
         premisa = min(memorija.cinjenice[naziv].cf for naziv in upotrebljene)
         self.trag.append(Aktiviranje(
             pravilo["id"], pravilo["objasnjenje"], upotrebljene,
-            pravilo["cf"] * premisa))
+            pravilo["cf"] * premisa, tuple(
+                izvor for naziv in upotrebljene
+                for izvor in memorija.izvori.get(naziv, []))))
         return premisa
 
     # ----------------------------------------------------------------------
@@ -164,7 +170,9 @@ class MasinaZakljucivanja:
     def objasnjenja(self):
         """HOW: svako primenjeno pravilo jednom, redom kojim je primenjeno."""
         redovi = {
-            a.pravilo: f"[{a.pravilo}] {a.objasnjenje} (izvesnost {a.cf:.2f})"
+            a.pravilo: f"[{a.pravilo}] {a.objasnjenje}"
+                       + (f": {', '.join(a.izvori)}" if a.izvori else "")
+                       + f" (izvesnost {a.cf:.2f})"
             for a in self.trag
         }
         return list(redovi.values())

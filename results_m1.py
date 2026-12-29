@@ -1,12 +1,15 @@
 """Izlaz modula M1: 1-3 progresije sa prstoredima i objasnjenjem (4.3, 6.8)."""
 
-from facts import napravi_memoriju
-from inference import MasinaZakljucivanja
+from artists import OSOBINE, imenik
+from facts import PODRAZUMEVANO, napravi_memoriju
+from inference import MasinaZakljucivanja, ispunjen
 from music import ime_akorda, imena_u_tonalitetu, procitaj_tonalitet
 from output import (
     broj, dijagrami, izlaz, kako, napomena, pasus, podnaslov, stavke, za_levoruke,
 )
-from progressions import DROP_D, Trazilica, Zelje, susedni_tonaliteti
+from progressions import (
+    DROP_D, Trazilica, Zelje, odgovara, susedni_tonaliteti,
+)
 from questions_m1 import PITANJA_M1
 from seed_rules import BLUES
 
@@ -18,6 +21,12 @@ RITMOVI = {
     "Prebiranje": "prebiranje osminki od najdublje zice ka najvisoj i nazad",
     "Shuffle ritam": "shuffle: druga osmina kasni, kao dugo-kratko, dugo-kratko",
 }
+# Cinjenica zbog koje osobina uzora nije mogla da se primeni.
+PREPREKE = {
+    "gitara": "ne odgovara izabranoj gitari", "nivo": "vas nivo to jos ne dozvoljava",
+    "barre": "barre akorde ne svirate sigurno", "tempo": "zadali ste brz tempo",
+}
+OBLICI = {"power": "power akorde", "seventh": "septakorde"}
 
 
 def izvedi(baza, odgovori):
@@ -44,7 +53,8 @@ def izvedi(baza, odgovori):
     najbolje = list(po_sablonu.values())[:NAJVISE_PROGRESIJA]
 
     levoruki = za_levoruke(odgovori)
-    blokovi = []
+    uzori = imenik.prepoznaj(odgovori.get("P3a", ""))
+    blokovi = [_popunjen_zanr(memorija, odgovori, uzori)]
     if not najbolje:
         blokovi.append(napomena(
             "Nijedna progresija ne moze da se odsvira uz ogranicenja koja ste "
@@ -62,14 +72,18 @@ def izvedi(baza, odgovori):
             "Prstoredi su za stim Drop D: zicu 6 spustite sa E na D."))
     for mesto, progresija in enumerate(najbolje, start=1):
         blokovi += _prikazi(mesto, progresija, levoruki)
+        blokovi.append(_po_uzoru(progresija, masina, zelje))
     blokovi += _ritam(memorija, odgovori)
     alternativa = _alternativa(trazilica, zelje, najbolje, tonaliteti)
     if alternativa:
         blokovi += _prikazi_alternativu(*alternativa, levoruki)
+        blokovi.append(_po_uzoru(alternativa[0], masina, zelje))
     odbacene = _odbacene(trazilica, zelje, odbijene)
     if odbacene:
         blokovi += [podnaslov("Odbacene progresije"), stavke(odbacene)]
-    blokovi.append(kako(masina.objasnjenja() + _odgovori_bez_pravila(zelje)))
+    blokovi.append(kako(
+        masina.objasnjenja() + _bez_uticaja(masina, memorija, zelje, odgovori)
+        + _odgovori_bez_pravila(zelje, odgovori)))
 
     return izlaz(
         "Preporucene progresije", blokovi,
@@ -78,6 +92,8 @@ def izvedi(baza, odgovori):
         odbacene=odbacene,
         alternativa=_podaci(alternativa[0]) if alternativa else None,
         ritam=memorija.vrednost("ritam"),
+        zanr=memorija.vrednost("zanr"),
+        uzori=[izvodac.naziv for izvodac in uzori],
         pravila=[a.pravilo for a in masina.trag],
     )
 
@@ -103,6 +119,62 @@ def _prikazi(mesto, progresija, levoruki):
             + f" tezina {broj(progresija.prosecna_tezina)} od 5."),
         dijagrami(zip(imena, progresija.prstoredi), levoruki),
     ]
+
+
+# --------------------------------------------------------------------------
+# Uzor iz P3a
+# --------------------------------------------------------------------------
+def _popunjen_zanr(memorija, odgovori, uzori):
+    """Obavestenje da je zanr popunjen prema izvodacu, a ne iz P3."""
+    zanr = memorija.vrednost("zanr")
+    if zanr == odgovori["P3"]:
+        return None
+    ime = next(izvodac.naziv for izvodac in uzori if izvodac.zanr == zanr)
+    tekst = (f"Zanr je popunjen prema uzoru: {ime} spada u {zanr}, pa se to "
+             f"koristi umesto izbora {odgovori['P3']}.")
+    if zanr in PODRAZUMEVANO:
+        _, vrednost = PODRAZUMEVANO[zanr]
+        tekst += (f" Podrazumevano je \"{vrednost}\", a za druge mogucnosti "
+                  f"izaberite {zanr} u pitanju P3.")
+    return napomena(tekst)
+
+
+def _po_uzoru(progresija, masina, zelje):
+    """Za akorde progresije koji su preporuceni i zbog osobine izvodaca."""
+    redovi = []
+    for primena in masina.trag:
+        if not primena.izvori or primena.pravilo not in zelje.prednosti:
+            continue
+        _, kriterijumi = zelje.prednosti[primena.pravilo]
+        akordi = [
+            ime for ime, akord, prstored in zip(
+                progresija.imena(), progresija.akordi, progresija.prstoredi)
+            if any(odgovara(k, akord, prstored) for k in kriterijumi)]
+        if akordi:
+            redovi.append(f"{', '.join(dict.fromkeys(akordi))}: po uzoru na "
+                          f"{', '.join(primena.izvori)}")
+    return stavke(redovi)
+
+
+def _bez_uticaja(masina, memorija, zelje, odgovori):
+    """Sta od navedenog u P3a nije uticalo na preporuku i zasto."""
+    redovi = [
+        f"[P3a] \"{ime}\" nije u bazi izvodaca, pa ne utice na preporuku"
+        for ime in imenik.nepoznati(odgovori.get("P3a", ""))]
+    primenjena = {primena.pravilo for primena in masina.trag}
+    for osobina, izvori in memorija.izvori.items():
+        pravila = [p for p in masina.pravila
+                   if any(uslov["fact"] == osobina for uslov in p["uslovi"])]
+        if any(p["id"] in primenjena for p in pravila):
+            continue
+        prepreka = next(uslov["fact"] for p in pravila for uslov in p["uslovi"]
+                        if not ispunjen(uslov, memorija))
+        redovi.append(f"[P3a] osobina {OSOBINE[osobina]} ne utice na preporuku, jer "
+                      f"{PREPREKE[prepreka]}: {', '.join(izvori)}")
+    if zelje.zanemaren_oblik:
+        redovi.append("[P8] vrste akorda ste izabrali sami, pa se akordi ne menjaju "
+                      f"u {OBLICI[zelje.zanemaren_oblik]} po uzoru")
+    return redovi
 
 
 def _ritam(memorija, odgovori):
@@ -154,7 +226,7 @@ def _odbacene(trazilica, zelje, odbijene):
     return redovi
 
 
-def _odgovori_bez_pravila(zelje):
+def _odgovori_bez_pravila(zelje, odgovori):
     """Zelje koje se primenjuju direktno, bez pravila iz baze."""
     redovi = []
     if zelje.barre_zbog_bola:
@@ -162,7 +234,8 @@ def _odgovori_bez_pravila(zelje):
     if zelje.ogranicenja.max_prsti == 3:
         redovi.append("[P6c] najvise 3 prsta po akordu")
     if zelje.forma:
-        redovi.append(f"[P3b] izabrana forma je {zelje.forma}")
+        kakva = "izabrana" if "P3b" in odgovori else "podrazumevana"
+        redovi.append(f"[P3b] {kakva} forma je {zelje.forma}")
     redovi.append(
         "[P9] redosled vaznosti: " + ", ".join(
             sorted(zelje.vaznost, key=zelje.vaznost.get, reverse=True)).lower())

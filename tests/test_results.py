@@ -26,8 +26,8 @@ def izlaz(baza, modul, koraci):
     """Prolazi modul kroz tok i vraca ceo izlaz."""
     tok = Tok(lambda m, odgovori: izvedi(baza, m, odgovori))
     prodji(udji_u_modul(modul, tok), koraci)
-    assert tok.trenutno()["id"] == "IZLAZ"
-    return tok.trenutno()["izlaz"]
+    assert tok.trenutno()["id"] == "P99"
+    return tok.izlazi[modul]
 
 
 def podaci(baza, modul, koraci):
@@ -468,7 +468,7 @@ def test_m6_naslov_i_preskakanje_filtera(baza):
         ("P62a", "Lestvica C dur")])
     tok.preskoci()
     prodji(tok, [("P67", "Da"), ("P67a", 2), ("P68", ["Izvezi u TXT"]), ("P69", 3)])
-    rezultat = tok.trenutno()["izlaz"]
+    rezultat = tok.izlazi["M6"]
     p = rezultat["podaci"]
     # TC13: svi pragovi za 2 visi i ponudena varijanta sa kapoom.
     assert (p["naziv"], p["tonalitet"], p["kapo"]) == ("Lestvica C dur", "D dur", 2)
@@ -523,3 +523,18 @@ def test_izlaz_koristi_odgovore_iz_drugih_modula(baza):
         rezultat = izvedi(baza, "M3", odgovori | {"P6c": zelja})
         dijagrami = next(b for b in rezultat["blokovi"] if b["vrsta"] == "dijagrami")
         assert dijagrami["levoruki"] is levoruki
+
+
+def test_levoruki_dijagrami_vaze_i_za_ranije_zavrsen_modul(baza):
+    """Rezultati se prikazuju zajedno, pa zelja iz M1 menja i vec gotov M3."""
+    tok = Tok(lambda m, o: izvedi(baza, m, o))
+    prodji(udji_u_modul("M3", tok), m3(2)[:-1] + [("P37", "Akordi sa dijagramima")])
+
+    def levoruki():
+        return {blok["levoruki"] for blok in tok.izlazi["M3"]["blokovi"]
+                if blok["vrsta"] == "dijagrami"}
+
+    assert levoruki() == {False}
+    tok.dalje("Drugi modul")
+    prodji(udji_u_modul("M1", tok), m1(P6c=["Levoruki prikaz dijagrama"]))
+    assert levoruki() == {True}

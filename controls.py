@@ -63,18 +63,22 @@ class Unos(QWidget):
 class RadioUnos(Unos):
     def __init__(self, pitanje):
         super().__init__()
+        self.opcije = pitanje["opcije"]
         self.grupa = QButtonGroup(self)
+        onemogucene = pitanje.get("onemogucene", {})
         kolona = QVBoxLayout(self)
-        for opcija in pitanje["opcije"]:
-            dugme = QRadioButton(opcija)
+        for i, opcija in enumerate(self.opcije):
+            razlog = onemogucene.get(opcija)
+            dugme = QRadioButton(f"{opcija} ({razlog})" if razlog else opcija)
+            dugme.setEnabled(not razlog)
             dugme.setChecked(opcija == pitanje["odgovor"])
-            self.grupa.addButton(dugme)
+            self.grupa.addButton(dugme, i)
             kolona.addWidget(dugme)
         kolona.addStretch(1)
 
     def odgovor(self):
-        dugme = self.grupa.checkedButton()
-        return dugme.text() if dugme else None
+        izabrano = self.grupa.checkedId()  # -1 kada nista nije izabrano
+        return self.opcije[izabrano] if izabrano >= 0 else None
 
 
 class CheckboxUnos(Unos):
@@ -277,6 +281,17 @@ class SliderGrupaUnos(Unos):
         return {ime: klizac.value() for ime, klizac in self.klizaci.items()}
 
 
+class DopunaZarezom(QCompleter):
+    """Dopunjava samo poslednje ime u tekstu 'Nirvana, Green Day'."""
+
+    def splitPath(self, tekst):
+        return [tekst.split(",")[-1].strip()]
+
+    def pathFromIndex(self, indeks):
+        ranija = [ime.strip() for ime in self.widget().text().split(",")[:-1]]
+        return ", ".join(ranija + [super().pathFromIndex(indeks)])
+
+
 class TekstUnos(Unos):
     def __init__(self, pitanje):
         super().__init__()
@@ -287,13 +302,28 @@ class TekstUnos(Unos):
         )
         self.polje.setText(pitanje["odgovor"])
         if pitanje.get("predlozi"):
-            dopunjavac = QCompleter(pitanje["predlozi"], self)
+            vrsta = DopunaZarezom if pitanje.get("predlozi_zarezom") else QCompleter
+            dopunjavac = vrsta(pitanje["predlozi"], self)
             dopunjavac.setCaseSensitivity(Qt.CaseSensitivity.CaseInsensitive)
             dopunjavac.setFilterMode(Qt.MatchFlag.MatchContains)
             self.polje.setCompleter(dopunjavac)
         kolona = QVBoxLayout(self)
         kolona.addWidget(self.polje)
+        # Sta program zna o unetom tekstu; menja se dok korisnik kuca.
+        self.opis = QLabel()
+        self.opis.setObjectName("opis")
+        self.opis.setWordWrap(True)
+        self.opis.setTextFormat(Qt.TextFormat.PlainText)
+        self.opisi = pitanje.get("opis")
+        self.polje.textChanged.connect(self.prikazi_opis)
+        self.prikazi_opis()
+        kolona.addWidget(self.opis)
         kolona.addStretch(1)
+
+    def prikazi_opis(self):
+        tekst = self.opisi(self.polje.text()) if self.opisi else ""
+        self.opis.setText(tekst)
+        self.opis.setVisible(bool(tekst))
 
     def odgovor(self):
         return self.polje.text().strip()

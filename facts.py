@@ -5,6 +5,7 @@ Odgovor "Ne znam" daje podrazumevanu vrednost sa izvesnoscu 0.5, a ocena 1-10
 postaje nisko, srednje ili visoko.
 """
 
+from artists import imenik, zanr
 from common import DA, NE_ZNAM, NISTA, osnovni_id
 from inference import RadnaMemorija
 from questions_m1 import BARRE, nivo
@@ -32,6 +33,11 @@ OCENE = {
 }
 OPSEZI = ["nizak", "srednji", "visok"]
 SAKE = ["mala", "srednja", "velika"]
+# Kada zanr dolazi od izvodaca iz P3a, pitanja P3b i P3d nisu postavljena.
+PODRAZUMEVANO = {
+    "Blues": ("forma", "12-taktni (I-IV-V)"),
+    "Metal / punk": ("zvuk", "Power chord progresije"),
+}
 
 
 def stepen(ocena):
@@ -59,11 +65,13 @@ def napravi_memoriju(odgovori, pitanja=None):
         memorija.dodaj("nivo", nivo(odgovori), CF_NE_ZNAM if nesiguran else 1.0)
     for pid, naziv in DIREKTNE.items():
         if pid in odgovori:
-            memorija.dodaj(naziv, odgovori[pid])
+            memorija.dodaj(naziv, zanr(odgovori) if pid == "P3" else odgovori[pid])
     for pid, naziv in OCENE.items():
         if pid in odgovori:
             memorija.dodaj(naziv, *nivo_ocene(odgovori[pid]))
 
+    if "P3" in odgovori:
+        _dodaj_uzore(memorija, odgovori)
     if "P2" in odgovori:
         _dodaj_zice(memorija, odgovori)
     if "P5b" in odgovori:
@@ -87,6 +95,18 @@ def napravi_memoriju(odgovori, pitanja=None):
     if odgovori.get("P10") == DA and odgovori["P10a"] != "Bez preferencije":
         memorija.dodaj("ritam", odgovori["P10a"])
     return memorija
+
+
+def _dodaj_uzore(memorija, odgovori):
+    """Osobine izvodaca iz P3a, svaka sa svojim CF. Ako istu osobinu ima vise
+    izvodaca, radna memorija kombinuje izvesnosti."""
+    for izvodac in imenik.prepoznaj(odgovori.get("P3a", "")):
+        for osobina, cf in izvodac.osobine.items():
+            memorija.dodaj(osobina, DA, cf, izvodac.izvor(osobina))
+    if memorija.vrednost("zanr") in PODRAZUMEVANO:
+        naziv, vrednost = PODRAZUMEVANO[memorija.vrednost("zanr")]
+        if naziv not in memorija:
+            memorija.dodaj(naziv, vrednost, CF_NE_ZNAM)
 
 
 def _dodaj_zice(memorija, odgovori):

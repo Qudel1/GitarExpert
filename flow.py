@@ -2,16 +2,15 @@
 Upravljac dijaloga: logika toka pitanja, bez ijedne linije o izgledu.
 
 Tok zna gde se korisnik nalazi (mesto), pamti odgovore po modulima i cuva
-istoriju pitanja tekuceg modula (stek za dugme Nazad). Odgovori su u memoriji,
-a u bazu odlaze samo ako korisnik to potvrdi u pitanju P101.
+istoriju pitanja tekuceg modula (stek za dugme Nazad). Odgovori i rezultati su
+u memoriji, a u bazu odlaze samo ako korisnik to potvrdi u pitanju P101.
 
 Mesta:
     POCETAK - pocetni ekran
     IZBOR   - pitanje P0 (izbor modula)
     MODUL   - pitanja izabranog modula
-    IZLAZ   - rezultat zavrsenog modula
     KRAJ_MODULA - pitanje P99
-    CUVANJE - pitanje P101 na kraju sesije
+    ZAVRSNI - rezultati svih zavrsenih modula i pitanje P101
 
 Odgovori se ne brisu kada se korisnik vrati nazad, da bi mogli da se vrate u
 kontrole. Zato grananje ne gleda sve zapamcene odgovore, nego samo one koji su
@@ -29,33 +28,32 @@ from validation import pocetna_vrednost, proveri
 POCETAK = "POCETAK"
 IZBOR = "IZBOR"
 MODUL = "MODUL"
-IZLAZ = "IZLAZ"
 KRAJ_MODULA = "KRAJ_MODULA"
-CUVANJE = "CUVANJE"
+ZAVRSNI = "ZAVRSNI"
 
 # Polja pitanja koja mogu biti funkcija ranijih odgovora.
 PROMENLJIVA_POLJA = (
     "tekst", "opcije", "stavke", "min_izbora", "max_izbora", "podrazumevano",
+    "predlozi",
 )
 
 
 class Tok:
     def __init__(self, izvedi=None, sacuvaj=None):
-        """izvedi(modul, odgovori) vraca izlaz modula, a sacuvaj(zapisi) upisuje
-        sesiju i vraca poruku o gresci ili ''. Tok ne zna za bazu, pa bez ovih
-        funkcija samo preskace izlaz i P101."""
+        """izvedi(modul, odgovori) vraca izlaz modula. sacuvaj(zapisi, id_sesije)
+        upisuje celu sesiju u jedan red i vraca (id sesije, poruka o gresci ili
+        ''). Tok ne zna za bazu, pa mogu da se izostave (npr. u testovima)."""
         self.izvedi = izvedi
         self.sacuvaj = sacuvaj
         self.mesto = POCETAK
         self.modul = None       # oznaka tekuceg modula (M1 ... M6)
         self.istorija = []      # kljucevi pitanja tekuceg modula, redom
         self.odgovori = {}      # modul -> {kljuc pitanja: odgovor}
-        self.zavrseni = set()   # moduli koji su prodeni do kraja
+        self.zavrseni = []      # moduli prodeni do kraja, redom zavrsavanja
         self.izlazi = {}        # modul -> izlaz zavrsenog modula
-        self.sacuvani = set()   # moduli ciji je izlaz vec upisan u bazu
-        self.obavestenje = ""   # poruka na pocetnom ekranu
+        self.id_sesije = None   # red u tabeli sessions, kada je sesija upisana
+        self.cuvanje = None     # odgovor na P101 za trenutne rezultate
         self.prekinut = None    # modul iz kog se dugmetom Nazad doslo na P0
-        self.izbor_iz_p99 = False  # da li se na P0 doslo sa P99
 
     # ----------------------------------------------------------------------
     # Podaci za prikaz
@@ -66,19 +64,21 @@ class Tok:
             return self._pripremi(
                 P0, "P0", {}, OPCIJA_ZA_MODUL.get(self.prekinut),
                 naslov="Pocetak", procenat=0,
+                onemogucene={
+                    OPCIJA_ZA_MODUL[modul]: "zavrseno" for modul in self.zavrseni},
             )
         if self.mesto == KRAJ_MODULA:
             return self._pripremi(
                 P99, "P99", {}, None,
                 naslov=MODULI[self.modul]["naziv"], procenat=100,
-                poruka="Modul zavrsen",
+                poruka="Modul zavrsen", moze_nazad=False,
+                onemogucene={} if self.nezavrseni() else {
+                    DRUGI_MODUL: "svi moduli su zavrseni"},
             )
-        if self.mesto == CUVANJE:
+        if self.mesto == ZAVRSNI:
             return self._pripremi(
-                P101, "P101", {}, None, naslov="Kraj sesije", procenat=100)
-        if self.mesto == IZLAZ:
-            return {"id": "IZLAZ", "naslov": MODULI[self.modul]["naziv"],
-                    "izlaz": self.izlazi[self.modul]}
+                P101, "P101", {}, self.cuvanje,
+                naslov="Kraj sesije", procenat=100, izlazi=self._izlazi_redom())
         kljuc = self.istorija[-1]
         modul = MODULI[self.modul]
         memorija = self.memorija()
@@ -93,6 +93,10 @@ class Tok:
             procenat=min(95, 100 * broj_predenih // modul["najduze"]),
             moze_preskok=self._cilj_preskoka() is not None,
         )
+
+    def nezavrseni(self):
+        """Moduli koji mogu da se ponude na P0, od M1 do M6."""
+        return [modul for modul in MODULI if modul not in self.zavrseni]
 
     def memorija(self):
         """Odgovori koji trenutno vaze: iz zavrsenih modula i sa putanje
@@ -113,13 +117,13 @@ class Tok:
     def zapocni(self):
         """Sa pocetnog ekrana na izbor modula."""
         self.mesto = IZBOR
-        self.izbor_iz_p99 = False
-        self.obavestenje = ""
 
-    def dalje(self, odgovor=None):
+    def dalje(self, odgovor):
         """Prihvata odgovor i prelazi dalje. Vraca poruku o gresci ili ''."""
-        if self.mesto == IZLAZ:
-            self.mesto = KRAJ_MODULA
+        if (self.mesto == KRAJ_MODULA and odgovor == DRUGI_MODUL
+                and not self.nezavrseni()):
+            # U prozoru je opcija tada siva, a tok i bez toga ima gde da ode.
+            self.mesto = ZAVRSNI
             return ""
         greska = proveri(self.trenutno(), odgovor)
         if greska:
@@ -128,8 +132,8 @@ class Tok:
             self._izaberi_modul(MODUL_ZA_OPCIJU[odgovor])
         elif self.mesto == KRAJ_MODULA:
             self._posle_modula(odgovor)
-        elif self.mesto == CUVANJE:
-            return self._zavrsi_sesiju(odgovor)
+        elif self.mesto == ZAVRSNI:
+            return self._odgovori_na_p101(odgovor)
         else:
             kljuc = self.istorija[-1]
             self.odgovori[self.modul][kljuc] = odgovor
@@ -154,16 +158,17 @@ class Tok:
             self.odgovori[self.modul][self.istorija[-1]] = odgovor
 
     def nazad(self):
-        """Jedan korak nazad. Odgovori ostaju zapamceni."""
-        if self.mesto == IZBOR:
-            self.mesto = KRAJ_MODULA if self.izbor_iz_p99 else POCETAK
-        elif self.mesto == CUVANJE:
+        """Jedan korak nazad. Odgovori ostaju zapamceni. Sa P99 nema povratka u
+        zavrseni modul; on moze samo da se ponovi."""
+        if self.mesto == IZBOR and self.zavrseni:
+            # P99 se uvek odnosi na modul koji je poslednji zavrsen, i kada je
+            # korisnik u meduvremenu otvorio neki drugi pa odustao.
+            self.modul = self.zavrseni[-1]
             self.mesto = KRAJ_MODULA
-        elif self.mesto == KRAJ_MODULA and self.modul in self.izlazi:
-            self.mesto = IZLAZ
-        elif self.mesto in (KRAJ_MODULA, IZLAZ):
-            self._ponisti_zavrsetak(self.modul)
-            self.mesto = MODUL
+        elif self.mesto == IZBOR:
+            self.mesto = POCETAK
+        elif self.mesto == ZAVRSNI:
+            self.mesto = KRAJ_MODULA
         elif self.mesto == MODUL:
             self.istorija.pop()
             while self.istorija and self._definicija(self.istorija[-1])["tip"] == "auto":
@@ -173,17 +178,17 @@ class Tok:
                 self.mesto = IZBOR
 
     def restartuj(self):
-        """Brise sve odgovore svih modula i vraca na pocetni ekran."""
+        """Brise sve odgovore i rezultate i vraca na pocetni ekran. Sesija koja
+        je vec sacuvana ostaje u bazi, a sledeca dobija svoj red."""
         self.mesto = POCETAK
         self.modul = None
         self.istorija = []
         self.odgovori = {}
-        self.zavrseni = set()
+        self.zavrseni = []
         self.izlazi = {}
-        self.sacuvani = set()
-        self.obavestenje = ""
+        self.id_sesije = None
+        self.cuvanje = None
         self.prekinut = None
-        self.izbor_iz_p99 = False
 
     # ----------------------------------------------------------------------
     # Pomocne metode
@@ -193,7 +198,8 @@ class Tok:
 
     @staticmethod
     def _pripremi(definicija, pid, memorija, zapamceno, **dodatno):
-        pitanje = {"id": pid, "poruka": "", "moze_preskok": False, **dodatno}
+        pitanje = {"id": pid, "poruka": "", "moze_preskok": False,
+                   "moze_nazad": True, **dodatno}
         for polje, vrednost in definicija.items():
             if polje in PROMENLJIVA_POLJA and callable(vrednost):
                 vrednost = vrednost(memorija)
@@ -227,7 +233,6 @@ class Tok:
     def _otvori(self, modul):
         self.modul = modul
         self.istorija = []
-        self.izbor_iz_p99 = False
         self.mesto = MODUL
         self._idi_na(MODULI[modul]["prvo"])
 
@@ -246,50 +251,56 @@ class Tok:
         self._zavrsi_modul()
 
     def _zavrsi_modul(self):
-        """Zadrzava samo odgovore sa predene putanje i prelazi na izlaz."""
+        """Zadrzava samo odgovore sa predene putanje, racuna rezultat i prelazi
+        na P99."""
         zapamceno = self.odgovori[self.modul]
         self.odgovori[self.modul] = {
             k: zapamceno[k] for k in self.istorija if k in zapamceno
         }
-        self.zavrseni.add(self.modul)
-        if self.izvedi is None:
-            self.mesto = KRAJ_MODULA
-        else:
-            self.izlazi[self.modul] = self.izvedi(self.modul, self.memorija())
-            self.mesto = IZLAZ
+        self.zavrseni.append(self.modul)
+        self.mesto = KRAJ_MODULA
+        self.cuvanje = None
+        if self.izvedi:
+            # Racunaju se svi zavrseni moduli, jer zelja za levoruke dijagrame
+            # iz M1 vazi i za ostale, a rezultati se prikazuju zajedno.
+            for modul in self.zavrseni:
+                self.izlazi[modul] = self.izvedi(modul, self.memorija())
 
     def _ponisti_zavrsetak(self, modul):
-        self.zavrseni.discard(modul)
+        if modul in self.zavrseni:
+            self.zavrseni.remove(modul)
         self.izlazi.pop(modul, None)
-        self.sacuvani.discard(modul)
+        self.cuvanje = None
 
     def _posle_modula(self, odgovor):
         if odgovor == DRUGI_MODUL:
             self.mesto = IZBOR
-            self.izbor_iz_p99 = True
         elif odgovor == ISTI_MODUL:
             self._kreni_iznova(self.modul)
-        elif self.sacuvaj and self._nesacuvani():
-            self.mesto = CUVANJE
         else:
-            self.mesto = POCETAK
+            self.mesto = ZAVRSNI
 
-    def _nesacuvani(self):
-        return [modul for modul in self.izlazi if modul not in self.sacuvani]
+    def _izlazi_redom(self):
+        """[(naziv modula, izlaz)] za zavrsene module, od M1 do M6."""
+        return [
+            (MODULI[modul]["naziv"], self.izlazi[modul])
+            for modul in MODULI if modul in self.izlazi
+        ]
 
-    def _zavrsi_sesiju(self, odgovor):
-        """P101: jedan zapis u tabeli sessions za svaki zavrsen modul."""
-        if odgovor == DA:
-            moduli = self._nesacuvani()
-            greska = self.sacuvaj([
+    def _odgovori_na_p101(self, odgovor):
+        """Upisuje celu sesiju u jedan red tabele sessions. Ako se korisnik posle
+        cuvanja vrati i zavrsi jos neki modul, menja se isti red."""
+        if odgovor == DA and self.cuvanje != DA:
+            zapisi = [
                 (modul, self.odgovori[modul],
                  {"naslov": self.izlazi[modul]["naslov"],
+                  "blokovi": self.izlazi[modul]["blokovi"],  # za istoriju
                   **self.izlazi[modul]["podaci"]})
-                for modul in moduli
-            ])
+                for modul in MODULI if modul in self.izlazi
+            ]
+            self.id_sesije, greska = self.sacuvaj(zapisi, self.id_sesije)
             if greska:
                 return greska
-            self.sacuvani.update(moduli)
-            self.obavestenje = "Rezultat je sacuvan."
-        self.mesto = POCETAK
+        if self.cuvanje != DA:  # sacuvana sesija ostaje sacuvana
+            self.cuvanje = odgovor
         return ""

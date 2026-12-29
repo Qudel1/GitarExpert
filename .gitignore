@@ -3,6 +3,10 @@
 __pycache__/
 .pytest_cache/
 
+# Pravi ih build.bat; gotov installer/Setup.exe ostaje u repozitorijumu
+build/
+dist/
+
 # Baza se pravi pri prvom pokretanju
 gitarexpert.db
 gitarexpert.db.novo

@@ -1,5 +1,5 @@
 """
-Pocetni podaci baze znanja: pravila R1-R61 i saveti za dijagnostiku (M4).
+Pocetni podaci baze znanja: pravila R1-R69 i saveti za dijagnostiku (M4).
 
 Pravila R1-R14 su iz tabele 3 dokumentacije, a ostala su dopisana po istom
 obrascu. Zapis uslova i zakljucaka je JSON format iz poglavlja 7.3.
@@ -8,7 +8,7 @@ Akcije u zakljucku pravila:
     limit          - gornja granica (tezina, raspon, novih_nedeljno)
     exclude_chords - izbacuje akorde koji odgovaraju filteru
     penalize       - dodaje na tezinu akorda koji odgovaraju filteru
-    prefer         - daje prednost akordima, tipovima ili sablonima
+    prefer         - daje prednost akordima, tipovima, oblicima ili sablonima
     chord_type     - pretvara akorde u drugi tip
     color          - dodaje boju akordima (npr. dominantni pre razresenja)
     weight         - menja uticaj nekog dela ocene
@@ -16,6 +16,7 @@ Akcije u zakljucku pravila:
     advice         - savet iz tabele advice
 """
 
+from common import DA
 from questions_m4 import BARRE, BOL, PRELAZI, RITAM, STIM, ZICE, ZUJANJE
 
 POP, FOLK, BLUES, DZEZ, METAL, KLASICNA = (
@@ -31,6 +32,11 @@ def ako(cinjenica, op, vrednost):
 
 def sablon(polje, vrednost):
     return {"action": "prefer", "template": {polje: vrednost}}
+
+
+def oblik(naziv):
+    """Prednost akordima odredenog oblika: power, open, barre ili seventh."""
+    return {"action": "prefer", "form": naziv}
 
 
 def savet(broj):
@@ -279,6 +285,38 @@ PRAVILA = [
     ("Metal i punk sabloni",
      [ako("zanr", "==", METAL)], [sablon("zanr", METAL)],
      0.6, 50, "progresija je uobicajena u metalu i punku"),
+
+    # R62-R69: osobine izvodaca iz P3a (M1). CF osobine je CF premise, pa jaca
+    # osobina jace podize preporuku. Ostali uslovi cuvaju ogranicenja korisnika.
+    ("Uzor: power akordi",
+     [ako("power_akordi", "==", DA), ako("gitara", "!=", "Klasicna")],
+     [oblik("power")], 0.9, 40, "uzor koristi power akorde"),
+    ("Uzor: otvoreni akordi",
+     [ako("otvoreni_akordi", "==", DA)],
+     [oblik("open")], 0.8, 40, "uzor koristi otvorene akorde"),
+    ("Uzor: barre akordi",
+     [ako("barre_akordi", "==", DA), ako("nivo", ">=", 2), ako("barre", "==", "da"),
+      ako("gitara", "!=", "Klasicna")],
+     [oblik("barre")], 0.7, 40, "uzor koristi barre akorde, a vi ih svirate"),
+    ("Uzor: septakordi",
+     [ako("septakordi", "==", DA)],
+     [oblik("seventh")], 0.8, 40, "uzor koristi septakorde"),
+    ("Uzor: distorzija",
+     [ako("distorzija", "==", DA), ako("gitara", "==", "Elektricna")],
+     [{"action": "prefer", "types": ["5"]}],
+     0.6, 40, "uz distorziju najcistije zvuce power akordi"),
+    ("Uzor: prebiranje",
+     [ako("prebiranje", "==", DA)],
+     [oblik("open"), postavi("ritam", "Prebiranje")],
+     0.5, 40, "uzor prebira, a pri tome lepo zvone otvorene zice"),
+    ("Uzor: brz tempo",
+     [ako("brz_tempo", "==", DA), ako("tempo", "<=", 120)],
+     [{"action": "weight", "what": "prelaz", "factor": 1.5}],
+     0.7, 40, "uzor svira brzo, pa su laki prelazi vazniji"),
+    ("Uzor: spor tempo",
+     [ako("spor_tempo", "==", DA), ako("tempo", "<=", 120)],
+     [{"action": "weight", "what": "prelaz", "factor": 0.75}],
+     0.7, 40, "uzor svira sporo, pa ima vremena i za teze prelaze"),
 ]
 
 # Savet kada nijedno pravilo nije dovoljno sigurno.

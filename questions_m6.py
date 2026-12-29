@@ -1,5 +1,6 @@
 """Modul M6: biblioteka i generator tabulatura (dokumentacija, poglavlje 4.8)."""
 
+from artists import imenik, zanr
 from common import DA, DA_NE, KRAJ, ZANROVI, bez_kvacica
 from music import AKORDI, UTISANA, zice_za_unos
 from questions_m1 import nivo
@@ -19,6 +20,19 @@ def pronadi_naslove(trazeno):
     """Naslovi iz biblioteke tabulatura koji sadrze uneti tekst."""
     trazeno = bez_kvacica(trazeno.strip())
     return [naslov for naslov in NASLOVI if trazeno in bez_kvacica(naslov)]
+
+
+def posle_naziva(trazeno, odgovori):
+    """Za izvodaca se trazi po stilu, jer su u biblioteci sopstvene vezbe."""
+    if imenik.prepoznaj(trazeno) or not pronadi_naslove(trazeno):
+        return "P64"
+    return "P62a"
+
+
+def zanr_za_filter(odgovori):
+    """Zanr izvodaca iz P62, a ako ga nema, zanr iz modula M1."""
+    uzori = imenik.prepoznaj(odgovori.get("P62", ""))
+    return uzori[0].zanr if uzori else zanr(odgovori)
 
 
 def tezina_prema_nivou(odgovori):
@@ -50,10 +64,13 @@ PITANJA_M6 = {
     "P62": {
         "tip": "text",
         "tekst": "Unesite naziv ili izvodaca.",
-        "zasto": "Ako naslov ne postoji, tabulatura se trazi po tezini i zanru.",
+        "zasto": "Za izvodaca se trazi tabulatura u tom stilu, prema zanru i "
+                 "osobinama. Ako nema ni naslova ni izvodaca, trazi se po tezini "
+                 "i zanru.",
         "obavezno": True,
-        "predlozi": NASLOVI,
-        "sledece": lambda a, o: "P62a" if pronadi_naslove(a) else "P64",
+        "predlozi": lambda o: NASLOVI + imenik.nazivi,
+        "opis": imenik.opisi,
+        "sledece": posle_naziva,
         "ciljevi": "P62a,P64",
     },
     "P62a": {
@@ -92,9 +109,9 @@ PITANJA_M6 = {
     "P64b": {
         "tip": "combo",
         "tekst": "Koji zanr?",
-        "zasto": "Ako ste zanr vec izabrali u modulu M1, on je predlozen.",
+        "zasto": "Predlozen je zanr izvodaca iz P62 ili zanr iz modula M1.",
         "opcije": ZANROVI,
-        "podrazumevano": lambda o: o.get("P3"),
+        "podrazumevano": zanr_za_filter,
         "sledece": "P67",
     },
 

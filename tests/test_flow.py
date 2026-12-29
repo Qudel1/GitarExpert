@@ -5,8 +5,11 @@ import random
 import pytest
 
 from common import osnovni_id
-from flow import IZBOR, KRAJ_MODULA, MODUL, POCETAK, Tok
-from helpers import nasumican_prolaz, prodji, udji_u_modul
+from flow import IZBOR, KRAJ_MODULA, MODUL, POCETAK, ZAVRSNI, Tok
+from helpers import (
+    do_poslednjeg_pitanja, nasumican_prolaz, prodji, putanja_korisnika,
+    udji_u_modul,
+)
 from questions import MODULI, OPCIJA_ZA_MODUL
 
 SVI_MODULI = ["M1", "M2", "M3", "M4", "M5", "M6"]
@@ -51,54 +54,89 @@ def test_kraj_modula_je_kratka_poruka_i_p99(modul):
     assert p99["procenat"] == 100
 
 
-def test_svi_moduli_jedan_za_drugim():
+def ponudeni(tok):
+    """Moduli koji na P0 mogu da se izaberu."""
+    p0 = tok.trenutno()
+    assert p0["id"] == "P0"
+    return [
+        modul for modul, opcija in OPCIJA_ZA_MODUL.items()
+        if opcija in p0["opcije"] and opcija not in p0["onemogucene"]
+    ]
+
+
+def test_drugi_modul_ne_nudi_zavrsene_module():
+    tok, preostali = None, list(SVI_MODULI)
+    for modul in ["M4", "M1", "M6", "M2", "M5"]:
+        tok = zavrsen(modul, tok)
+        preostali.remove(modul)
+        assert tok.trenutno()["onemogucene"] == {}
+        assert tok.dalje("Drugi modul") == ""
+        assert ponudeni(tok) == preostali
+        # Zavrsen modul ne moze da se izabere ni mimo prozora.
+        assert "zavrseno" in tok.dalje(OPCIJA_ZA_MODUL[modul])
+        assert tok.mesto == IZBOR
+    assert preostali == ["M3"]
+
+
+def svi_zavrseni():
     tok = None
     for modul in SVI_MODULI:
         tok = zavrsen(modul, tok)
-        assert tok.dalje("Da, drugi modul") == ""
-        assert tok.trenutno()["id"] == "P0"
-    assert tok.zavrseni == set(SVI_MODULI)
+        if modul != "M6":
+            tok.dalje("Drugi modul")
+    assert tok.zavrseni == SVI_MODULI
     assert set(tok.odgovori) == set(SVI_MODULI)
+    return tok
 
 
-def test_p99_ne_vraca_na_pocetni_ekran():
+def test_kada_su_svi_zavrseni_drugi_modul_je_onemogucen():
+    tok = svi_zavrseni()
+    assert list(tok.trenutno()["onemogucene"]) == ["Drugi modul"]
+    assert tok.nezavrseni() == []
+    # Ako se ipak izabere, nema sta da se ponudi, pa se ide na zavrsni ekran.
+    assert tok.dalje("Drugi modul") == ""
+    assert tok.mesto == ZAVRSNI
+
+
+def test_p99_ima_tri_opcije_i_trazi_izbor():
     tok = zavrsen()
+    assert tok.trenutno()["opcije"] == [
+        "Drugi modul", "Ponovi isti modul", "Kraj, prikazi rezultate"]
     assert tok.dalje(None) != ""
-    assert tok.dalje("Ne, zavrsi") == ""
-    assert tok.mesto == POCETAK
+    assert tok.mesto == KRAJ_MODULA
+    assert tok.dalje("Kraj, prikazi rezultate") == ""
+    assert tok.mesto == ZAVRSNI
 
 
 # --------------------------------------------------------------------------
 # Ponavljanje modula
 # --------------------------------------------------------------------------
 @pytest.mark.parametrize("modul", SVI_MODULI)
-@pytest.mark.parametrize("preko_p0", [True, False])
-def test_ponavljanje_brise_samo_taj_modul(modul, preko_p0):
+def test_ponavljanje_brise_samo_taj_modul(modul):
     drugi = "M3" if modul != "M3" else "M4"
     tok = zavrsen(drugi)
-    tok.dalje("Da, drugi modul")
+    tok.dalje("Drugi modul")
     zavrsen(modul, tok)
     stari_drugi = dict(tok.odgovori[drugi])
+    assert tok.zavrseni == [drugi, modul]
 
-    if preko_p0:
-        tok.dalje("Da, drugi modul")
-        tok.dalje(OPCIJA_ZA_MODUL[modul])
-    else:
-        tok.dalje("Da, isti modul sa drugim podacima")
-
+    assert tok.dalje("Ponovi isti modul") == ""
     assert tok.mesto == MODUL
     assert tok.trenutno()["id"] == MODULI[modul]["prvo"]
     assert tok.odgovori[modul] == {}
     assert tok.odgovori[drugi] == stari_drugi
-    # Ponovljeni modul moze opet da se prode do kraja.
-    rng = random.Random(2)
+    # Zavrsen je tek kada se ponovo prode do kraja.
+    assert tok.zavrseni == [drugi]
     tok.nazad()
-    nasumican_prolaz(modul, rng, tok=tok)
+    assert modul in ponudeni(tok) and drugi not in ponudeni(tok)
+    nasumican_prolaz(modul, random.Random(2), tok=tok)
+    assert tok.zavrseni == [drugi, modul]
+    assert tok.odgovori[modul]
 
 
 def test_ponovljen_modul_krece_sa_praznim_kontrolama():
     tok = prodji(udji_u_modul("M5"), M5_TEORIJA)
-    tok.dalje("Da, isti modul sa drugim podacima")
+    tok.dalje("Ponovi isti modul")
     assert tok.trenutno()["odgovor"] is None
     prodji(tok, M5_TEORIJA[:1])
     assert tok.trenutno()["odgovor"] == 5  # sredina klizaca, a ne staro 7
@@ -110,14 +148,12 @@ def test_ponovljen_modul_krece_sa_praznim_kontrolama():
 @pytest.mark.parametrize("modul", SVI_MODULI)
 @pytest.mark.parametrize("seme", range(25))
 def test_nazad_korak_po_korak_vraca_sve_odgovore(modul, seme):
-    tok = nasumican_prolaz(modul, random.Random(seme))
-    putanja = [
-        (kljuc, tok.odgovori[modul].get(kljuc)) for kljuc in tok.istorija
-        if MODULI[modul]["pitanja"][osnovni_id(kljuc)]["tip"] != "auto"
-    ]
-    pre_povratka = dict(tok.odgovori[modul])
+    prvi = nasumican_prolaz(modul, random.Random(seme))
+    putanja = putanja_korisnika(prvi, modul)
+    tok = do_poslednjeg_pitanja(modul, putanja)
+    assert tok.trenutno()["id"] == osnovni_id(putanja[-1][0])
 
-    for kljuc, odgovor in reversed(putanja):
+    for kljuc, odgovor in reversed(putanja[:-1]):
         tok.nazad()
         pitanje = tok.trenutno()
         assert pitanje["id"] == osnovni_id(kljuc)
@@ -129,14 +165,28 @@ def test_nazad_korak_po_korak_vraca_sve_odgovore(modul, seme):
 
     # Sa vracenim odgovorima ista putanja moze da se prode samo sa Dalje.
     tok.dalje(tok.trenutno()["odgovor"])
-    for kljuc, odgovor in putanja:
+    for kljuc, odgovor in putanja[:-1]:
         assert tok.trenutno()["id"] == osnovni_id(kljuc)
         if odgovor is None:
             tok.preskoci()
         else:
             assert tok.dalje(tok.trenutno()["odgovor"]) == ""
+    if putanja[-1][1] is None:
+        tok.preskoci()
+    else:
+        assert tok.dalje(putanja[-1][1]) == ""
     assert tok.mesto == KRAJ_MODULA
-    assert tok.odgovori[modul] == pre_povratka
+    assert tok.odgovori[modul] == prvi.odgovori[modul]
+
+
+@pytest.mark.parametrize("modul", SVI_MODULI)
+def test_sa_p99_nema_nazad_u_zavrseni_modul(modul):
+    tok = zavrsen(modul)
+    odgovori = dict(tok.odgovori[modul])
+    assert tok.trenutno()["moze_nazad"] is False
+    tok.nazad()
+    assert tok.mesto == KRAJ_MODULA
+    assert (tok.zavrseni, tok.odgovori[modul]) == ([modul], odgovori)
 
 
 def test_nazad_i_promena_grane():
@@ -171,8 +221,8 @@ def test_napustena_grana_ne_utice_na_grananje_ni_na_kraj():
     assert tok.trenutno()["id"] == "P6"
 
     # Odgovori iz napustene grane se brisu kada se modul zavrsi.
-    tok = prodji(udji_u_modul("M5"), M5_TEORIJA)
-    for _ in range(len(M5_TEORIJA)):
+    tok = prodji(udji_u_modul("M5"), M5_TEORIJA[:-1])
+    for _ in range(len(M5_TEORIJA) - 1):
         tok.nazad()
     assert "P50a" in tok.odgovori["M5"]
     prodji(tok, [("P50", "Barre akordi")] + M5_KRAJ)
@@ -195,11 +245,22 @@ def test_nazad_sa_p0_i_p99():
     assert tok.mesto == POCETAK
 
     tok = prodji(udji_u_modul("M5"), M5_TEORIJA)
-    tok.dalje("Da, drugi modul")
+    tok.dalje("Drugi modul")
     tok.nazad()
     assert tok.trenutno()["id"] == "P99"
-    tok.nazad()
-    assert (tok.trenutno()["id"], tok.trenutno()["odgovor"]) == ("P55", 4)
+
+
+def test_sa_p0_se_i_posle_odustajanja_stize_do_rezultata():
+    """Korisnik zavrsi M5, otvori M3 pa odustane: P99 je opet za M5."""
+    tok = prodji(udji_u_modul("M5"), M5_TEORIJA)
+    tok.dalje("Drugi modul")
+    prodji(udji_u_modul("M3", tok), [("P30", "Em C")])
+    for _ in range(3):
+        tok.nazad()
+    assert (tok.mesto, tok.modul) == (KRAJ_MODULA, "M5")
+    assert tok.trenutno()["naslov"] == MODULI["M5"]["naziv"]
+    tok.dalje("Kraj, prikazi rezultate")
+    assert tok.mesto == ZAVRSNI and tok.zavrseni == ["M5"]
 
 
 def test_nazad_do_p0_isti_modul_nastavlja_a_drugi_odbacuje():
@@ -220,11 +281,13 @@ def test_nazad_do_p0_isti_modul_nastavlja_a_drugi_odbacuje():
 # --------------------------------------------------------------------------
 # Restart i traka napretka
 # --------------------------------------------------------------------------
-@pytest.mark.parametrize("gde", ["P0", "modul", "P99"])
+@pytest.mark.parametrize("gde", ["P0", "modul", "P99", "P101"])
 def test_restart_brise_sve(gde):
     tok = zavrsen("M2", zavrsen_pa_p0("M5"))
-    if gde != "P99":
-        tok.dalje("Da, drugi modul")
+    if gde == "P101":
+        tok.dalje("Kraj, prikazi rezultate")
+    elif gde != "P99":
+        tok.dalje("Drugi modul")
     if gde == "modul":
         prodji(udji_u_modul("M4", tok), [("P40a", "zuji")])
 
@@ -234,13 +297,14 @@ def test_restart_brise_sve(gde):
     # Posle restarta sve krece ispocetka, bez starih odgovora.
     tok.zapocni()
     assert tok.trenutno()["odgovor"] is None
+    assert ponudeni(tok) == SVI_MODULI
     udji_u_modul("M5", tok)
     assert tok.trenutno()["odgovor"] is None
 
 
 def zavrsen_pa_p0(modul):
     tok = zavrsen(modul)
-    tok.dalje("Da, drugi modul")
+    tok.dalje("Drugi modul")
     return tok
 
 
@@ -248,14 +312,15 @@ def zavrsen_pa_p0(modul):
 def test_traka_napretka_samo_raste(modul):
     najduza = 0
     for seme in range(300):
-        tok = nasumican_prolaz(modul, random.Random(seme))
-        najduza = max(najduza, sum(
-            1 for k in tok.istorija
-            if MODULI[modul]["pitanja"][osnovni_id(k)]["tip"] != "auto"))
+        zavrsen_tok = nasumican_prolaz(modul, random.Random(seme))
+        assert zavrsen_tok.trenutno()["procenat"] == 100
+        putanja = putanja_korisnika(zavrsen_tok, modul)
+        najduza = max(najduza, len(putanja))
+        tok = do_poslednjeg_pitanja(modul, putanja)
         procenti = [tok.trenutno()["procenat"]]
         while tok.mesto != IZBOR:
             tok.nazad()
             procenti.append(tok.trenutno()["procenat"])
         assert procenti == sorted(procenti, reverse=True)
-        assert procenti[0] == 100 and procenti[1] <= 95
+        assert procenti[0] <= 95
     assert najduza <= MODULI[modul]["najduze"]

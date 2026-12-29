@@ -235,3 +235,35 @@ class SadrzajIzlaza(QWidget):
         for kontrola in self.kontrole:
             kolona.addWidget(kontrola)
         kolona.addStretch(1)
+
+
+class Sekcija(QWidget):
+    """Rezultat jednog modula: naziv modula, naslov izlaza i blokovi."""
+
+    def __init__(self, modul, izlaz):
+        super().__init__()
+        self.setObjectName("ekran")
+        self.modul = oznaka("izlaz_modul", modul)
+        self.naslov = oznaka("izlaz_naslov", izlaz["naslov"])
+        self.sadrzaj = SadrzajIzlaza(izlaz["blokovi"])
+        kolona = QVBoxLayout(self)
+        kolona.setContentsMargins(0, 0, 0, 24)
+        kolona.setSpacing(8)
+        kolona.addWidget(self.modul)
+        kolona.addWidget(self.naslov)
+        kolona.addWidget(self.sadrzaj)
+
+
+class SviRezultati(QWidget):
+    """Sekcije svih zavrsenih modula, jedna ispod druge."""
+
+    def __init__(self, izlazi):
+        super().__init__()
+        self.setObjectName("ekran")
+        self.sekcije = [Sekcija(modul, izlaz) for modul, izlaz in izlazi]
+        kolona = QVBoxLayout(self)
+        kolona.setContentsMargins(0, 0, 0, 0)
+        kolona.setSpacing(0)
+        for sekcija in self.sekcije:
+            kolona.addWidget(sekcija)
+        kolona.addStretch(1)

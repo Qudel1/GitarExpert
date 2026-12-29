@@ -4,7 +4,7 @@ import random
 
 from common import KRAJ, osnovni_id
 from flow import KRAJ_MODULA, MODUL, Tok
-from questions import OPCIJA_ZA_MODUL
+from questions import MODULI, OPCIJA_ZA_MODUL
 from validation import proveri
 
 # Odgovori za pitanja sa slobodnim tekstom (prazan tekst je dozvoljen samo
@@ -104,6 +104,27 @@ def nasumican_prolaz(modul, rng, prelazi=None, tok=None):
     if prelazi is not None:
         putanja = [osnovni_id(k) for k in tok.istorija] + [KRAJ]
         prelazi.update(zip(putanja, putanja[1:]))
+    return tok
+
+
+def putanja_korisnika(tok, modul):
+    """Pitanja iz istorije koja je korisnik video, sa odgovorima. Preskoceno
+    pitanje ima odgovor None."""
+    return [
+        (kljuc, tok.odgovori[modul].get(kljuc)) for kljuc in tok.istorija
+        if MODULI[modul]["pitanja"][osnovni_id(kljuc)]["tip"] != "auto"
+    ]
+
+
+def do_poslednjeg_pitanja(modul, putanja):
+    """Nov tok koji stoji na poslednjem pitanju putanje i na njega jos nije
+    odgovoreno (sa P99 vise nema povratka u modul)."""
+    tok = udji_u_modul(modul)
+    for _, odgovor in putanja[:-1]:
+        if odgovor is None:
+            tok.preskoci()
+        else:
+            assert tok.dalje(odgovor) == ""
     return tok
 
 

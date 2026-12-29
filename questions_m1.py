@@ -1,5 +1,6 @@
 """Modul M1: preporuka akorda i progresija (dokumentacija, poglavlje 4.3)."""
 
+from artists import imenik, zanr
 from common import DA, DA_NE, KRAJ, NE, NE_ZNAM, NISTA, ZANROVI
 from music import TONALITETI
 
@@ -33,10 +34,10 @@ def barre_pitanje(odgovori):
 def posle_tempa(odgovori):
     """P8 se preskace za dzez i metal / punk, a kod pocetnika se postavlja
     samo za pop i folk."""
-    zanr = odgovori["P3"]
-    if zanr in ("Dzez", "Metal / punk"):
+    izabran = zanr(odgovori)
+    if izabran in ("Dzez", "Metal / punk"):
         return "P9"
-    if nivo(odgovori) == 1 and zanr not in ("Pop / rok", "Folk / country"):
+    if nivo(odgovori) == 1 and izabran not in ("Pop / rok", "Folk / country"):
         return "P9"
     return "P8"
 
@@ -109,7 +110,11 @@ PITANJA_M1 = {
     "P3a": {
         "tip": "text",
         "tekst": "Navedite izvodaca ili pesmu po kojoj se ugledate (opciono).",
-        "zasto": "Uzor pomaze da se bolje pogode zanr i tonalitet.",
+        "zasto": "Zanr se popunjava prema izvodacu, a osobine izvodaca podizu "
+                 "izvesnost odgovarajucih akorda. Vise izvodaca odvojite zarezom.",
+        "predlozi": lambda o: imenik.nazivi,
+        "predlozi_zarezom": True,
+        "opis": imenik.opisi,
         "sledece": "P4",
     },
     "P3b": {
